@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: cogrel
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /api/health
+    envVars:
+      - key: PORT
+        value: "8787"
+      - key: ADMIN_PASSWORD
+        generateValue: true
+      # 填入免费的 Turso 云 SQLite 凭据即可实现 0 元永久不丢数据（含上传封面图）
+      - key: TURSO_DATABASE_URL
+        sync: false
+      - key: TURSO_AUTH_TOKEN
+        sync: false
+      # 可选：配置 SMTP 开启服务器端自动发外部邮件
+      # - key: SMTP_HOST
+      #   value: smtp.qq.com
+      # - key: SMTP_PORT
+      #   value: "465"
+      # - key: SMTP_USER
+      #   sync: false
+      # - key: SMTP_PASS
+      #   sync: false

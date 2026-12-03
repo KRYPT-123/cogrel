@@ -1,0 +1,144 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", "Noto Sans SC", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei UI", system-ui, sans-serif;
+  --font-display: "Cormorant Garamond", "Noto Serif SC", "Songti SC", "STSong", Georgia, serif;
+  --color-ink: #0b1f33;
+  --color-ink-2: #284663;
+  --color-mute: #5a7794;
+  --color-paper: #eaf4fb;
+  --color-east: #0284c7;
+  --color-west: #1d4ed8;
+  --color-jade: #0d9488;
+  --color-coral: #e15a47;
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Apple Liquid Glass multi-layer specular shadows */
+  --shadow-glass:
+    0 1.5px 0 rgba(255, 255, 255, 0.92) inset,
+    0 -1px 0 rgba(12, 74, 110, 0.05) inset,
+    0 14px 36px -14px rgba(11, 31, 51, 0.16),
+    0 2px 8px -2px rgba(14, 116, 144, 0.08);
+  --shadow-lift:
+    0 1.5px 0 rgba(255, 255, 255, 0.96) inset,
+    0 -1px 0 rgba(14, 165, 233, 0.12) inset,
+    0 26px 52px -18px rgba(11, 31, 51, 0.24),
+    0 6px 16px -6px rgba(14, 165, 233, 0.14);
+}
+
+@layer base {
+  html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+  body {
+    @apply bg-paper text-ink antialiased;
+    font-family: var(--font-sans);
+    font-feature-settings: "cv11", "ss01";
+    -webkit-tap-highlight-color: transparent;
+  }
+  ::selection { background: rgba(14, 165, 233, 0.22); }
+  :focus-visible { outline: 2px solid var(--color-east); outline-offset: 2px; border-radius: 12px; }
+  button { cursor: pointer; }
+  input, textarea, select { font-size: 16px; }
+  @media (min-width: 768px) { input, textarea, select { font-size: inherit; } }
+}
+
+/* Apple VisionOS Crystal Liquid Glass Surfaces — ultra-clear see-through refraction */
+@utility glass {
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.36) 0%, rgba(244, 251, 255, 0.24) 55%, rgba(235, 247, 255, 0.18) 100%);
+  backdrop-filter: blur(14px) saturate(1.55);
+  -webkit-backdrop-filter: blur(14px) saturate(1.55);
+  border: 1px solid rgba(255, 255, 255, 0.58);
+  box-shadow:
+    0 1.5px 0 rgba(255, 255, 255, 0.78) inset,
+    0 -1px 0 rgba(12, 74, 110, 0.06) inset,
+    0 12px 32px -14px rgba(11, 31, 51, 0.16);
+}
+@utility glass-soft {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.30), rgba(240, 249, 255, 0.16));
+  backdrop-filter: blur(12px) saturate(1.45);
+  -webkit-backdrop-filter: blur(12px) saturate(1.45);
+  border: 1px solid rgba(255, 255, 255, 0.52);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.72) inset, 0 4px 12px -6px rgba(11, 31, 51, 0.10);
+}
+@utility glass-sidebar {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.30) 0%, rgba(244, 251, 255, 0.20) 100%);
+  backdrop-filter: blur(14px) saturate(1.5);
+  -webkit-backdrop-filter: blur(14px) saturate(1.5);
+  border-right: 1px solid rgba(255, 255, 255, 0.52);
+  box-shadow: 1px 0 24px -10px rgba(11, 31, 51, 0.12);
+}
+@utility glass-dark {
+  background: rgba(9, 28, 48, 0.48);
+  backdrop-filter: blur(18px) saturate(1.5);
+  -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+}
+@utility brand-gradient {
+  background-image: linear-gradient(125deg, #06b6d4 0%, #0284c7 48%, #2563eb 100%);
+}
+@utility text-brand {
+  background-image: linear-gradient(120deg, #0369a1 0%, #0284c7 45%, #1d4ed8 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+@utility font-display {
+  font-family: var(--font-display);
+}
+@utility press {
+  transition: transform 150ms var(--ease-out-soft), background-color 180ms, box-shadow 220ms, color 160ms, border-color 160ms;
+  &:active { transform: scale(0.97); }
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes marquee { from { transform: translateX(0) } to { transform: translateX(-50%) } }
+@keyframes pop {
+  from { opacity: 0; transform: scale(0.96) translateY(-4px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+@keyframes drift {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1) }
+  50% { transform: translate3d(3%, -4%, 0) scale(1.09) }
+}
+@keyframes caustic {
+  0%, 100% { transform: translate3d(-2%, 0, 0) rotate(0deg); opacity: 0.45; }
+  50% { transform: translate3d(2%, -3%, 0) rotate(6deg); opacity: 0.68; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
+}
+
+/* Article body */
+.prose-dxh { white-space: pre-wrap; line-height: 1.92; font-size: 15.5px; color: var(--color-ink-2); word-break: break-word; overflow-wrap: anywhere; }
+
+/* Optional text shadow boost for high-contrast reading over vivid/photo wallpapers */
+html[data-text-shadow="1"] .stage-text-zone {
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.28), 0 0 2px rgba(255, 255, 255, 0.22);
+}
+
+@keyframes pet-bob {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  50% { transform: translateY(-6px) rotate(1.5deg); }
+}
+@keyframes pet-float-up {
+  0% { opacity: 0; transform: translateY(4px) scale(0.7); }
+  25% { opacity: 1; transform: translateY(-8px) scale(1.05); }
+  100% { opacity: 0; transform: translateY(-34px) scale(0.9); }
+}
+
+/* Sonner Apple Glass Toast */
+[data-sonner-toaster] [data-sonner-toast] {
+  background: rgba(255, 255, 255, 0.88) !important;
+  backdrop-filter: blur(22px) saturate(1.8);
+  -webkit-backdrop-filter: blur(22px) saturate(1.8);
+  border: 1px solid rgba(255, 255, 255, 0.95) !important;
+  box-shadow: var(--shadow-lift) !important;
+  border-radius: 16px !important;
+  color: #0b1f33 !important;
+}
