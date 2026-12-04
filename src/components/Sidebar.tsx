@@ -1,5 +1,5 @@
 import {
-  Home, Compass, Users, Wrench, BarChart3, PenSquare, Bookmark, Inbox,
+  Home, Compass, Users, Wrench, BarChart3, PenSquare, Bookmark, Inbox, Gift,
   BookOpenCheck, Info, PanelLeftClose, PanelLeft, Plus, Mail, ShieldCheck,
 } from 'lucide-react'
 import { motion } from 'motion/react'
@@ -11,7 +11,7 @@ import { CogrelLogo } from './Chrome'
 type Props = { route: string; collapsed?: boolean; onToggle?: () => void; onNavigate?: () => void }
 
 export function Sidebar({ route, collapsed = false, onToggle, onNavigate }: Props) {
-  const { stats, t, openPublish, openInfo, inboxCount } = useApp()
+  const { stats, t, openPublish, openInfo, inboxCount, enableBlindBox, gachaTickets } = useApp()
   const [mine] = useMine()
   const [saved] = useSaved()
   const activeCat = route.startsWith('/c/') ? route.slice(3) : ''
@@ -75,6 +75,25 @@ export function Sidebar({ route, collapsed = false, onToggle, onNavigate }: Prop
           <Item icon={Users} label={t.nav.authors} active={route === '/authors'} onClick={() => nav('/authors')} badge={<Count n={stats?.authors} />} />
           <Item icon={Wrench} label={t.nav.services} active={route === '/services'} onClick={() => nav('/services')} />
           <Item icon={BarChart3} label={t.nav.insights} active={route === '/insights'} onClick={() => nav('/insights')} />
+          {enableBlindBox && (
+            <Item
+              icon={Gift}
+              label="潮玩盲盒"
+              active={route === '/blindbox'}
+              onClick={() => nav('/blindbox')}
+              badge={
+                gachaTickets > 0 ? (
+                  <span className="relative rounded-full bg-east/18 px-1.5 py-0.5 text-[10.5px] font-bold tabular-nums text-east">
+                    {gachaTickets}抽
+                  </span>
+                ) : (
+                  <span className="relative rounded-full bg-sky-500/12 px-1.5 py-0.5 text-[10px] font-semibold text-mute">
+                    500款
+                  </span>
+                )
+              }
+            />
+          )}
         </div>
 
         <div className="my-2.5 h-px bg-sky-900/[0.07]" />

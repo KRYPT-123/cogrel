@@ -50,6 +50,7 @@ const DEFAULT_SITE = {
   footer: 'Cogrel — 东西方交流与跨境服务平台 · 海洋液态玻璃设计 · 真实互动与作者邮箱直连',
   allowPublish: true,
   allowComments: true,
+  enableBlindBox: true,
 }
 
 async function getSetting(key, fallback) {
@@ -164,6 +165,24 @@ async function initDatabase() {
       data_b64 TEXT NOT NULL,
       created_at INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS gacha_wallets (
+      who TEXT PRIMARY KEY,
+      tickets INTEGER NOT NULL DEFAULT 1,
+      daily_date TEXT NOT NULL DEFAULT '',
+      daily_drawn INTEGER NOT NULL DEFAULT 0,
+      daily_earned INTEGER NOT NULL DEFAULT 1,
+      browse_sec INTEGER NOT NULL DEFAULT 0,
+      last_hb INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS gacha_draws (
+      id TEXT PRIMARY KEY,
+      who TEXT NOT NULL,
+      figure_id INTEGER NOT NULL,
+      rarity TEXT NOT NULL,
+      pack_id TEXT NOT NULL DEFAULT 'ocean-prism',
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_gacha_who ON gacha_draws(who, created_at DESC);
   `)
 
   // Safe migrations for existing local SQLite DBs
@@ -479,7 +498,12 @@ app.post('/api/posts', async (c) => {
     cover, p.author_name, p.author_email, p.author_bio, sha(token), Date.now(),
   )
   await logActivity('publish', id, p.title, p.author_name, p.category)
-  return c.json({ id, token }, 201)
+  // Award +1 blind-box ticket on publishing a post (respecting 30/day cap)
+  let earnedTicket = false
+  if (site.enableBlindBox) {
+    earnedTicket = await grantGachaTicket(whoOf(c), 1)
+  }
+  return c.json({ id, token, earnedTicket }, 201)
 })
 
 app.post('/api/posts/:id/like', async (c) => {
@@ -813,6 +837,7 @@ app.put('/api/admin/site', async (c) => {
     footer: clean(body.footer, 160) || cur.footer,
     allowPublish: typeof body.allowPublish === 'boolean' ? body.allowPublish : cur.allowPublish,
     allowComments: typeof body.allowComments === 'boolean' ? body.allowComments : cur.allowComments,
+    enableBlindBox: typeof body.enableBlindBox === 'boolean' ? body.enableBlindBox : cur.enableBlindBox,
   }
   await setSetting('site_config', next)
   return c.json(next)
@@ -876,6 +901,158 @@ app.get('/api/admin/export', async (c) => {
     db.all('SELECT * FROM activities ORDER BY created_at DESC LIMIT 500'),
   ])
   return c.json({ exportedAt: new Date().toISOString(), dbMode: db.mode, site, posts, comments, submissions, activities })
+})
+
+// ---------------- Blind-Box Gacha Engine (500 Figures, 30/day cap, Post & 3-min Browse rewards) ----------------
+const DAILY_GACHA_CAP = 30
+const BROWSE_REWARD_SEC = 180
+const todayKey = () => new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10)
+
+async function ensureWallet(who) {
+  const today = todayKey()
+  let w = await db.get('SELECT * FROM gacha_wallets WHERE who = ?', who)
+  if (!w) {
+    // Welcome 1 starter draw ticket so visitors can immediately experience tearing open a box
+    await db.run(
+      'INSERT INTO gacha_wallets (who, tickets, daily_date, daily_drawn, daily_earned, browse_sec, last_hb) VALUES (?, 1, ?, 0, 1, 0, 0)',
+      who, today,
+    )
+    w = { who, tickets: 1, daily_date: today, daily_drawn: 0, daily_earned: 1, browse_sec: 0, last_hb: 0 }
+  } else if (w.daily_date !== today) {
+    await db.run('UPDATE gacha_wallets SET daily_date = ?, daily_drawn = 0, daily_earned = 0, browse_sec = 0 WHERE who = ?', today, who)
+    w = { ...w, daily_date: today, daily_drawn: 0, daily_earned: 0, browse_sec: 0 }
+  }
+  return {
+    who: w.who,
+    tickets: Number(w.tickets || 0),
+    dailyDate: w.daily_date,
+    dailyDrawn: Number(w.daily_drawn || 0),
+    dailyEarned: Number(w.daily_earned || 0),
+    browseSec: Number(w.browse_sec || 0),
+    lastHb: Number(w.last_hb || 0),
+  }
+}
+
+async function grantGachaTicket(who, amount = 1) {
+  const w = await ensureWallet(who)
+  const remainingToday = Math.max(0, DAILY_GACHA_CAP - w.dailyEarned)
+  const add = Math.min(amount, remainingToday)
+  if (add <= 0) return false
+  await db.run('UPDATE gacha_wallets SET tickets = tickets + ?, daily_earned = daily_earned + ? WHERE who = ?', add, add, who)
+  return true
+}
+
+function figureRarityById(id) {
+  const idx = (id - 1) % 50
+  if (idx < 2 || idx === 10) return 'SSR'
+  if (idx < 10) return 'SR'
+  if (idx < 25) return 'R'
+  return 'N'
+}
+
+function rollFigureId(packId) {
+  // Pack category filters matching src/data/figures.ts (10 categories of 50 figures each)
+  const ranges = packId === 'stage-trend'
+    ? [3, 4, 5, 6, 7] // hiphop, football, basketball, cinema, music
+    : packId === 'east-west-sage'
+      ? [0, 1, 2, 8, 9] // cn_ancient, world_history, science, art, business_sport
+      : [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+  const pool = []
+  for (const catIdx of ranges) {
+    for (let i = 0; i < 50; i++) pool.push(catIdx * 50 + i + 1)
+  }
+  const r = Math.random()
+  const targetRarity = r < 0.06 ? 'SSR' : r < 0.22 ? 'SR' : r < 0.50 ? 'R' : 'N'
+  const filtered = pool.filter((id) => figureRarityById(id) === targetRarity)
+  const pickPool = filtered.length ? filtered : pool
+  const figureId = pickPool[Math.floor(Math.random() * pickPool.length)]
+  return { figureId, rarity: figureRarityById(figureId) }
+}
+
+async function getGachaState(who) {
+  const site = await getSiteConfig()
+  const w = await ensureWallet(who)
+  const rows = await db.all(
+    'SELECT figure_id, COUNT(*) AS cnt, MIN(created_at) AS first_at, MAX(created_at) AS last_at FROM gacha_draws WHERE who = ? GROUP BY figure_id ORDER BY last_at DESC',
+    who,
+  )
+  return {
+    enabled: Boolean(site.enableBlindBox),
+    tickets: w.tickets,
+    dailyDrawn: w.dailyDrawn,
+    dailyEarned: w.dailyEarned,
+    dailyLimit: DAILY_GACHA_CAP,
+    browseSec: w.browseSec,
+    browseTarget: BROWSE_REWARD_SEC,
+    totalUnlocked: rows.length,
+    totalCatalog: 500,
+    collection: rows.map((r) => ({
+      figureId: Number(r.figure_id),
+      count: Number(r.cnt),
+      firstAt: Number(r.first_at),
+      lastAt: Number(r.last_at),
+    })),
+  }
+}
+
+app.get('/api/gacha/state', async (c) => c.json(await getGachaState(whoOf(c))))
+
+app.post('/api/gacha/heartbeat', async (c) => {
+  const site = await getSiteConfig()
+  if (!site.enableBlindBox) return c.json({ enabled: false, awarded: false })
+  const who = whoOf(c)
+  const w = await ensureWallet(who)
+  const now = Date.now()
+  // Anti-cheat: count real elapsed time since last heartbeat, capped at 35s per tick
+  const elapsed = w.lastHb > 0 ? Math.min(35, Math.max(0, Math.floor((now - w.lastHb) / 1000))) : 15
+  let nextSec = w.browseSec + elapsed
+  let awarded = false
+  let tickets = w.tickets
+  let dailyEarned = w.dailyEarned
+  if (nextSec >= BROWSE_REWARD_SEC) {
+    nextSec -= BROWSE_REWARD_SEC
+    if (dailyEarned < DAILY_GACHA_CAP) {
+      tickets += 1
+      dailyEarned += 1
+      awarded = true
+    }
+  }
+  await db.run(
+    'UPDATE gacha_wallets SET tickets = ?, daily_earned = ?, browse_sec = ?, last_hb = ? WHERE who = ?',
+    tickets, dailyEarned, nextSec, now, who,
+  )
+  return c.json({
+    enabled: true,
+    awarded,
+    tickets,
+    dailyDrawn: w.dailyDrawn,
+    dailyEarned,
+    dailyLimit: DAILY_GACHA_CAP,
+    browseSec: nextSec,
+    browseTarget: BROWSE_REWARD_SEC,
+  })
+})
+
+app.post('/api/gacha/draw', async (c) => {
+  const site = await getSiteConfig()
+  if (!site.enableBlindBox) return c.json({ error: '管理员已暂时关闭盲盒抽卡功能' }, 403)
+  const who = whoOf(c)
+  const w = await ensureWallet(who)
+  if (w.dailyDrawn >= DAILY_GACHA_CAP) return c.json({ error: `今天已达到每日 ${DAILY_GACHA_CAP} 张抽卡上限，明天再来吧！` }, 429)
+  if (w.tickets <= 0) return c.json({ error: '当前没有抽卡机会啦！发一篇文章或继续浏览满 3 分钟即可自动获得' }, 400)
+  let body = {}
+  try { body = await c.req.json() } catch {}
+  const packId = ['ocean-prism', 'stage-trend', 'east-west-sage'].includes(body.packId) ? body.packId : 'ocean-prism'
+  const { figureId, rarity } = rollFigureId(packId)
+  const prev = await db.get('SELECT COUNT(*) AS n FROM gacha_draws WHERE who = ? AND figure_id = ?', who, figureId)
+  const isNew = Number(prev?.n || 0) === 0
+  await db.run('UPDATE gacha_wallets SET tickets = MAX(tickets - 1, 0), daily_drawn = daily_drawn + 1 WHERE who = ?', who)
+  await db.run(
+    'INSERT INTO gacha_draws (id, who, figure_id, rarity, pack_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+    newId(), who, figureId, rarity, packId, Date.now(),
+  )
+  const state = await getGachaState(who)
+  return c.json({ figureId, rarity, isNew, count: Number(prev?.n || 0) + 1, packId, state }, 201)
 })
 
 // Serve DB-persisted uploads first (works permanently on free ephemeral cloud containers!), falling back to local disk.

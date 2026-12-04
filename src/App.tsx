@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Toaster } from 'sonner'
+import { Toaster, toast } from 'sonner'
 import { api, type SiteConfig, type Stats } from './lib/api'
 import { AppCtx, type Draft, type InfoKind } from './lib/ctx'
 import { DICTS } from './lib/i18n'
@@ -21,6 +21,7 @@ import { InsightsPage } from './components/InsightsPage'
 import { InboxPage } from './components/InboxPage'
 import { OceanPet } from './components/OceanPet'
 import { AdminPage } from './components/AdminPage'
+import { BlindBoxPage } from './components/BlindBoxPage'
 
 export function App() {
   const route = useHashRoute()
@@ -31,6 +32,7 @@ export function App() {
   const [siteCfg, setSiteCfg] = useState<SiteConfig | null>(null)
   const [stats, setStats] = useState<Stats | null>(null)
   const [inboxCount, setInboxCount] = useState(0)
+  const [gachaTickets, setGachaTickets] = useState(0)
   const [refreshKey, setRefreshKey] = useState(0)
 
   const t = useMemo(() => {
@@ -72,10 +74,38 @@ export function App() {
     document.title = `${t.brand} — ${t.subtitle}`
   }, [t.brand, t.subtitle])
 
+  const enableBlindBox = siteCfg?.enableBlindBox !== false
+
   useEffect(() => {
     api.stats().then(setStats).catch(() => {})
     api.site().then(setSiteCfg).catch(() => {})
   }, [refreshKey])
+
+  useEffect(() => {
+    if (!enableBlindBox) { setGachaTickets(0); return }
+    api.gacha.state().then((s) => setGachaTickets(s.tickets)).catch(() => {})
+  }, [enableBlindBox, refreshKey])
+
+  // Global 3-minute active browsing tracker -> awards +1 blind-box ticket every 180s (up to 30/day)
+  useEffect(() => {
+    if (!enableBlindBox) return
+    const ping = () => {
+      if (document.visibilityState !== 'visible') return
+      api.gacha.heartbeat()
+        .then((res) => {
+          if (typeof res.tickets === 'number') setGachaTickets(res.tickets)
+          if (res.awarded) {
+            setRefreshKey((k) => k + 1)
+            toast.success('浏览满 3 分钟，获得 +1 次潮玩盲盒抽卡机会！', {
+              action: { label: '去抽盲盒', onClick: () => go('/blindbox') },
+            })
+          }
+        })
+        .catch(() => {})
+    }
+    const id = setInterval(ping, 30_000)
+    return () => clearInterval(id)
+  }, [enableBlindBox])
 
   const mineIdsKey = Object.keys(mine).join(',')
   useEffect(() => {
@@ -108,6 +138,7 @@ export function App() {
   const isInsights = viewRoute === '/insights'
   const isInbox = viewRoute === '/inbox'
   const isAdmin = viewRoute === '/admin'
+  const isBlindBox = viewRoute === '/blindbox'
   const isMine = viewRoute === '/mine'
   const isSaved = viewRoute === '/saved'
   const viewCat = viewRoute.startsWith('/c/') ? viewRoute.slice(3) : ''
@@ -126,6 +157,8 @@ export function App() {
         bumpRefresh,
         openNav: () => setNavOpen(true),
         inboxCount,
+        enableBlindBox,
+        gachaTickets,
       }}
     >
       <Background />
@@ -169,6 +202,7 @@ export function App() {
               {isServices && <ServicesPage />}
               {isInsights && <InsightsPage />}
               {isInbox && <InboxPage />}
+              {isBlindBox && <BlindBoxPage />}
               {isAdmin && <AdminPage />}
             </main>
 

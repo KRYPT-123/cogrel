@@ -37,12 +37,12 @@ export function usePublish() {
     if (d.cover) f.set('cover', d.cover)
     setBusy(true)
     try {
-      const { id, token } = await api.create(f)
+      const { id, token, earnedTicket } = await api.create(f)
       setMine((m) => ({ ...m, [id]: token }))
       bumpRefresh()
-      toast.success('发布成功！作品已公开展示在广场', {
-        description: '读者可通过点赞、收藏、评论及你的邮箱与你互动',
-        action: { label: '立即查看', onClick: () => go(`/post/${id}`) },
+      toast.success(earnedTicket ? '发布成功！已奖励 +1 次潮玩盲盒抽卡机会 🎁' : '发布成功！作品已公开展示在广场', {
+        description: earnedTicket ? '去左侧「潮玩盲盒」撕开你的专属盲盒吧！' : '读者可通过点赞、收藏、评论及你的邮箱与你互动',
+        action: { label: earnedTicket ? '去抽盲盒' : '立即查看', onClick: () => go(earnedTicket ? '/blindbox' : `/post/${id}`) },
       })
       return { ok: true, id }
     } catch (err) {

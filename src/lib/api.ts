@@ -84,6 +84,21 @@ export type SiteConfig = {
   footer: string
   allowPublish: boolean
   allowComments: boolean
+  enableBlindBox: boolean
+}
+
+export type GachaCollectionItem = { figureId: number; count: number; firstAt: number; lastAt: number }
+export type GachaState = {
+  enabled: boolean
+  tickets: number
+  dailyDrawn: number
+  dailyEarned: number
+  dailyLimit: number
+  browseSec: number
+  browseTarget: number
+  totalUnlocked: number
+  totalCatalog: number
+  collection: GachaCollectionItem[]
 }
 
 export type AdminComment = {
@@ -182,7 +197,17 @@ export const api = {
     return req<{ items: Post[]; total: number }>(`/api/posts?${s}`)
   },
   get: (id: string) => req<Post>(`/api/posts/${encodeURIComponent(id)}`),
-  create: (form: FormData) => req<{ id: string; token: string }>('/api/posts', { method: 'POST', body: form }),
+  create: (form: FormData) => req<{ id: string; token: string; earnedTicket?: boolean }>('/api/posts', { method: 'POST', body: form }),
+  gacha: {
+    state: () => req<GachaState>('/api/gacha/state'),
+    heartbeat: () => req<{ enabled: boolean; awarded: boolean; tickets?: number; dailyDrawn?: number; dailyLimit?: number; browseSec?: number; browseTarget?: number }>('/api/gacha/heartbeat', { method: 'POST' }),
+    draw: (packId: string) =>
+      req<{ figureId: number; rarity: string; isNew: boolean; count: number; packId: string; state: GachaState }>('/api/gacha/draw', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ packId }),
+      }),
+  },
   like: (id: string) => req<{ liked: boolean; likes: number }>(`/api/posts/${id}/like`, { method: 'POST' }),
   bookmark: (id: string) => req<{ bookmarked: boolean; bookmarks: number }>(`/api/posts/${id}/bookmark`, { method: 'POST' }),
   comment: (id: string, body: { authorName: string; authorEmail?: string; content: string }) =>

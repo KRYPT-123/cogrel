@@ -487,6 +487,13 @@ export function AdminPage() {
                   </div>
                   <input type="checkbox" checked={siteForm.allowComments} onChange={(e) => setSiteForm({ ...siteForm, allowComments: e.target.checked })} className="size-5 accent-east" />
                 </label>
+                <label className="flex cursor-pointer items-center justify-between rounded-2xl bg-gradient-to-r from-sky-50/85 to-cyan-50/85 px-4 py-3.5 ring-1 ring-sky-400/40 sm:col-span-2">
+                  <div>
+                    <span className="block text-[13.5px] font-bold text-[#0b1f33]">🎁 开启潮玩盲盒抽卡功能（想开就开，想关就关）</span>
+                    <span className="block text-[12px] text-[#5a7794]">开启后：发 1 篇文章 +1 抽、浏览满 3 分钟 +1 抽（每日上限 30 抽，共 500 款原创公仔）；关闭后全站侧边栏立即隐藏该功能，已收集图鉴永久保留。</span>
+                  </div>
+                  <input type="checkbox" checked={siteForm.enableBlindBox !== false} onChange={(e) => setSiteForm({ ...siteForm, enableBlindBox: e.target.checked })} className="size-5 shrink-0 accent-east" />
+                </label>
               </div>
             </form>
           )}

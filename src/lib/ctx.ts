@@ -26,6 +26,8 @@ type Ctx = {
   bumpRefresh: () => void
   openNav: () => void
   inboxCount: number
+  enableBlindBox: boolean
+  gachaTickets: number
 }
 
 export const AppCtx = createContext<Ctx>(null as unknown as Ctx)

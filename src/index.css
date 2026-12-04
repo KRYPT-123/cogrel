@@ -132,6 +132,33 @@ html[data-text-shadow="1"] .stage-text-zone {
   100% { opacity: 0; transform: translateY(-34px) scale(0.9); }
 }
 
+/* Holographic Trading Card Foil (inspired by simeydotme/pokemon-cards-css) */
+.holo-card-glare {
+  background: radial-gradient(
+    farthest-corner circle at var(--mx, 50%) var(--my, 50%),
+    rgba(255, 255, 255, 0.72) 8%,
+    rgba(186, 230, 253, 0.42) 26%,
+    rgba(196, 181, 253, 0.22) 52%,
+    rgba(0, 0, 0, 0) 80%
+  );
+  mix-blend-mode: overlay;
+}
+.holo-card-prism {
+  background: linear-gradient(
+    118deg,
+    transparent 18%,
+    rgba(56, 189, 248, 0.36) 36%,
+    rgba(244, 114, 182, 0.34) 50%,
+    rgba(250, 204, 21, 0.34) 64%,
+    transparent 82%
+  );
+  background-size: 240% 240%;
+  background-position: var(--mx, 50%) var(--my, 50%);
+  mix-blend-mode: color-dodge;
+}
+.preserve-3d { transform-style: preserve-3d; }
+.backface-hidden { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+
 /* Sonner Apple Glass Toast */
 [data-sonner-toaster] [data-sonner-toast] {
   background: rgba(255, 255, 255, 0.88) !important;
