@@ -1,7 +1,8 @@
 // 500 Original Stylized Collectible Blind-Box Figures (Non-infringing Art-Toy Chibi Edition)
 // 10 Domains x 50 Figures = 500 Unique Collectibles (#001 - #500)
 
-export type Rarity = 'SSR' | 'SR' | 'R' | 'N'
+export type Rarity = 'N' | 'R' | 'SR' | 'S' | 'SSR' | 'SP'
+export const RARITY_ORDER: Rarity[] = ['SP', 'SSR', 'S', 'SR', 'R', 'N']
 
 export type FigureCategory =
   | 'cn_ancient'
@@ -301,12 +302,14 @@ export const FIGURE_CATEGORIES: {
 ]
 
 function computeRarity(indexInCat: number): Rarity {
-  // Per 50-item category: 2-3 SSR (top icons), 7-8 SR, 15 R, 25 N -> exact 500 distribution:
-  // ~25 SSR (5%), 75 SR (15%), 150 R (30%), 250 N (50%)
-  if (indexInCat < 2 || indexInCat === 10) return 'SSR' // 3 per cat -> 30 SSR (6%)
-  if (indexInCat < 10) return 'SR' // 8 per cat -> 80 SR (16%)
-  if (indexInCat < 25) return 'R' // 14 per cat -> 140 R (28%)
-  return 'N' // 25 per cat -> 250 N (50%)
+  // Exact 6-tier distribution across 500 figures (10 domains x 50):
+  // 30 SP (top 3 legends per domain), 40 SSR, 60 S, 80 SR, 120 R, 170 N
+  if (indexInCat < 3) return 'SP'   // 30 SP (Supreme flagship legends)
+  if (indexInCat < 7) return 'SSR'  // 40 SSR
+  if (indexInCat < 13) return 'S'   // 60 S
+  if (indexInCat < 21) return 'SR'  // 80 SR
+  if (indexInCat < 33) return 'R'   // 120 R
+  return 'N'                        // 170 N
 }
 
 export const ALL_FIGURES: Figure[] = (() => {
@@ -328,7 +331,7 @@ export const ALL_FIGURES: Figure[] = (() => {
         palette,
         prop: cat.prop,
         headgear,
-        quote: `${cat.quotePrefix} · ${alias}（潮玩公仔版）`,
+        quote: `${cat.quotePrefix} · ${alias}`,
       })
       id++
     })
@@ -336,13 +339,75 @@ export const ALL_FIGURES: Figure[] = (() => {
   return list
 })()
 
+export const SP_FIGURES: Figure[] = ALL_FIGURES.filter((f) => f.rarity === 'SP')
 export const FIGURE_BY_ID = new Map<number, Figure>(ALL_FIGURES.map((f) => [f.id, f]))
 
-export const RARITY_META: Record<Rarity, { label: string; color: string; bg: string; glow: string }> = {
-  SSR: { label: 'SSR · 隐藏神话', color: '#d97706', bg: 'linear-gradient(135deg,#fef08a,#f59e0b,#ec4899)', glow: 'rgba(245,158,11,0.55)' },
-  SR: { label: 'SR · 传奇大师', color: '#7c3aed', bg: 'linear-gradient(135deg,#ddd6fe,#8b5cf6,#38bdf8)', glow: 'rgba(139,92,246,0.48)' },
-  R: { label: 'R · 潮流名家', color: '#0284c7', bg: 'linear-gradient(135deg,#bae6fd,#0284c7,#2dd4bf)', glow: 'rgba(2,132,199,0.42)' },
-  N: { label: 'N · 经典人物', color: '#0f766e', bg: 'linear-gradient(135deg,#ccfbf1,#0d9488,#38bdf8)', glow: 'rgba(13,148,136,0.34)' },
+export const RARITY_META: Record<
+  Rarity,
+  {
+    label: string
+    short: string
+    tier: number // 1 (N) .. 6 (SP)
+    color: string
+    bg: string
+    glow: string
+    foilDesc: string
+  }
+> = {
+  SP: {
+    label: 'SP · 至尊限定',
+    short: 'SP',
+    tier: 6,
+    color: '#fbbf24',
+    bg: 'linear-gradient(135deg,#090d16,#3b2606,#fbbf24,#f472b6,#38bdf8)',
+    glow: 'rgba(251,191,36,0.75)',
+    foilDesc: '黑金钻彩双层光栅 + 3D 典藏手办位',
+  },
+  SSR: {
+    label: 'SSR · 鎏金传说',
+    short: 'SSR',
+    tier: 5,
+    color: '#d97706',
+    bg: 'linear-gradient(135deg,#fef08a,#f59e0b,#ea580c)',
+    glow: 'rgba(245,158,11,0.62)',
+    foilDesc: '24K 鎏金全息虹彩光栅闪卡',
+  },
+  S: {
+    label: 'S · 绯红铂金',
+    short: 'S',
+    tier: 4,
+    color: '#e11d48',
+    bg: 'linear-gradient(135deg,#fda4af,#e11d48,#7c3aed)',
+    glow: 'rgba(225,29,72,0.52)',
+    foilDesc: '绯红铂金立体光栅折光卡',
+  },
+  SR: {
+    label: 'SR · 紫晶大师',
+    short: 'SR',
+    tier: 3,
+    color: '#7c3aed',
+    bg: 'linear-gradient(135deg,#ddd6fe,#8b5cf6,#38bdf8)',
+    glow: 'rgba(139,92,246,0.48)',
+    foilDesc: '紫晶棱镜星芒折射闪卡',
+  },
+  R: {
+    label: 'R · 蓝晶名家',
+    short: 'R',
+    tier: 2,
+    color: '#0284c7',
+    bg: 'linear-gradient(135deg,#bae6fd,#0284c7,#2dd4bf)',
+    glow: 'rgba(2,132,199,0.42)',
+    foilDesc: '海蓝拉丝微光栅折射卡',
+  },
+  N: {
+    label: 'N · 银雾典藏',
+    short: 'N',
+    tier: 1,
+    color: '#334155',
+    bg: 'linear-gradient(135deg,#e2e8f0,#64748b,#38bdf8)',
+    glow: 'rgba(100,116,139,0.34)',
+    foilDesc: '珠光银雾浮雕典藏卡',
+  },
 }
 
 export const PACK_THEMES = [

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
-  ShieldCheck, Lock, LogOut, Download, Save, Pin, Trash2, Edit3, Search,
+  ShieldCheck, Lock, LogOut, Download, Save, Pin, Trash2, Edit3, Search, Box, Upload,
   FileText, MessageSquare, Mail, Settings, KeyRound, Eye, Heart, Bookmark, Users, Globe, Check, X, UserPlus, UserCheck,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { api, compact, timeAgo, type AdminOverview, type AdminUser, type Post, type SiteConfig } from '../lib/api'
+import { api, compact, timeAgo, type AdminOverview, type AdminUser, type GachaModelMeta, type Post, type SiteConfig } from '../lib/api'
+import { ALL_FIGURES, RARITY_META, SP_FIGURES } from '../data/figures'
 import { CATEGORIES, catOf, type CategoryId } from '../lib/constants'
 import { useApp } from '../lib/ctx'
 import { go } from '../lib/store'
@@ -21,7 +22,13 @@ export function AdminPage() {
 
   const [data, setData] = useState<AdminOverview | null>(null)
   const [loading, setLoading] = useState(false)
-  const [tab, setTab] = useState<'site' | 'posts' | 'comments' | 'submissions' | 'security'>('site')
+  const [tab, setTab] = useState<'site' | 'models' | 'posts' | 'comments' | 'submissions' | 'security'>('site')
+
+  // Custom 3D .glb figure models state (for SP & any of the 500 figures)
+  const [models, setModels] = useState<GachaModelMeta[]>([])
+  const [modelQuery, setModelQuery] = useState('')
+  const [modelScope, setModelScope] = useState<'sp' | 'all'>('sp')
+  const [uploadingId, setUploadingId] = useState<number | null>(null)
 
   // New admin user creation state
   const [newAdmUser, setNewAdmUser] = useState('')
@@ -52,11 +59,15 @@ export function AdminPage() {
     if (!tk) return
     setLoading(true)
     try {
-      const res = await api.admin.overview(tk)
+      const [res, modRes] = await Promise.all([
+        api.admin.overview(tk),
+        api.admin.listModels(tk).catch(() => ({ items: [] as GachaModelMeta[] })),
+      ])
       setData(res)
+      setModels(modRes.items)
       setSiteForm(res.site)
       setAnnText((res.site.announcements || []).join('\n'))
-      if (res.me.role !== 'super') setTab((cur) => (cur === 'site' ? 'posts' : cur))
+      if (res.me.role !== 'super') setTab((cur) => (cur === 'site' || cur === 'models' ? 'posts' : cur))
     } catch (e) {
       sessionStorage.removeItem(TOKEN_KEY)
       setToken('')
@@ -272,6 +283,32 @@ export function AdminPage() {
     }
   }
 
+  const handleUploadModel = async (figureId: number, file: File | undefined) => {
+    if (!file) return
+    setUploadingId(figureId)
+    try {
+      await api.admin.uploadModel(token, figureId, file)
+      toast.success(`已为 #${String(figureId).padStart(3, '0')} 绑定真实 3D .glb 手办模型！`)
+      await load(token)
+      bumpRefresh()
+    } catch (err) {
+      toast.error((err as Error).message)
+    } finally {
+      setUploadingId(null)
+    }
+  }
+
+  const handleDeleteModel = async (figureId: number) => {
+    try {
+      await api.admin.deleteModel(token, figureId)
+      toast.success('已移除该角色的自定义 .glb 模型（已自动切回 2D 立绘水晶底座）')
+      await load(token)
+      bumpRefresh()
+    } catch (err) {
+      toast.error((err as Error).message)
+    }
+  }
+
   // Login Gate
   if (!token) {
     return (
@@ -401,7 +438,7 @@ export function AdminPage() {
       {/* Navigation Tabs */}
       <div className="glass-soft inline-flex flex-wrap items-center gap-1 rounded-2xl p-1 sm:rounded-full">
         {([
-          ...(isSuper ? [['site', Settings, '站点修改与开关'] as const] : []),
+          ...(isSuper ? [['site', Settings, '站点修改与开关'] as const, ['models', Box, `SP 3D 模型 (${models.length})`] as const] : []),
           ['posts', FileText, `作品管理 (${data?.posts.length ?? 0})`] as const,
           ['comments', MessageSquare, `评论审核 (${data?.comments.length ?? 0})`] as const,
           ['submissions', Mail, `投稿日志 (${data?.submissions.length ?? 0})`] as const,
@@ -497,6 +534,82 @@ export function AdminPage() {
               </div>
             </form>
           )}
+
+          {/* Tab 1.5: SP & Custom 3D .glb Figurine Model Manager */}
+          {tab === 'models' && isSuper && (() => {
+            const modelMap = new Map(models.map((m) => [m.figureId, m]))
+            const pool = modelScope === 'sp' ? SP_FIGURES : ALL_FIGURES
+            const filteredFigs = pool.filter((f) => {
+              const k = modelQuery.trim().toLowerCase()
+              if (!k) return true
+              return f.name.toLowerCase().includes(k) || f.alias.toLowerCase().includes(k) || f.code.includes(k)
+            })
+            return (
+              <div className="glass space-y-4 rounded-[26px] p-5 sm:p-6">
+                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-white/50 pb-3.5">
+                  <div>
+                    <h2 className="flex items-center gap-2 text-[17px] font-bold text-ink">
+                      <Box className="size-4.5 text-east" /> SP 至尊限定 30 席 & 真 3D 手办模型管理（.glb）
+                    </h2>
+                    <p className="mt-0.5 text-[12.5px] text-mute">
+                      可用腾讯混元 3D / Tripo3D 免费额度或 Blender 导出 <code className="rounded bg-white/70 px-1 font-mono text-[#0b1f33]">.glb</code> 模型（≤10MB）直接上传；上传后抽到该角色即展示真 3D 雕塑旋转手办，未上传时自动展示 2D 立绘光栅水晶场景。
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="inline-flex rounded-full bg-white/70 p-0.5 text-[12px] font-semibold">
+                      <button type="button" onClick={() => setModelScope('sp')} className={`press rounded-full px-3 py-1 ${modelScope === 'sp' ? 'bg-[#0b1f33] text-white' : 'text-[#284663]'}`}>
+                        SP 限定 (30)
+                      </button>
+                      <button type="button" onClick={() => setModelScope('all')} className={`press rounded-full px-3 py-1 ${modelScope === 'all' ? 'bg-[#0b1f33] text-white' : 'text-[#284663]'}`}>
+                        全部 500 位
+                      </button>
+                    </div>
+                    <div className="relative flex h-9 items-center rounded-full bg-white/80 px-3">
+                      <Search className="size-3.5 text-[#5a7794]" />
+                      <input value={modelQuery} onChange={(e) => setModelQuery(e.target.value)} placeholder="搜索人物或编号..." className="ml-2 w-[150px] bg-transparent text-[13px] text-[#0b1f33] outline-none" />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid max-h-[58dvh] grid-cols-1 gap-2.5 overflow-y-auto pr-1 md:grid-cols-2">
+                  {filteredFigs.slice(0, 80).map((f) => {
+                    const bound = modelMap.get(f.id)
+                    return (
+                      <div key={f.id} className="flex items-center justify-between gap-3 rounded-2xl bg-white/78 px-4 py-3 text-[#0b1f33] ring-1 ring-white">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-[11.5px] font-bold text-[#5a7794]">{f.code}</span>
+                            <span className="rounded-full px-2 py-0.5 text-[10.5px] font-bold text-white" style={{ background: RARITY_META[f.rarity].bg }}>{f.rarity}</span>
+                            <span className="truncate text-[14px] font-bold">{f.name}</span>
+                          </div>
+                          <p className="mt-0.5 truncate text-[11.5px] text-[#5a7794]">
+                            {bound ? `✅ 已绑定 3D 模型：${bound.filename} (${(bound.size / 1024).toFixed(0)} KB)` : `${f.categoryLabel} · ${f.alias}（当前：2D 立绘光栅水晶底座）`}
+                          </p>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <label className="press inline-flex h-8 cursor-pointer items-center gap-1 rounded-full bg-east px-3 text-[12px] font-semibold text-white hover:brightness-105">
+                            <Upload className="size-3" /> {uploadingId === f.id ? '上传中...' : bound ? '替换 .glb' : '上传 .glb'}
+                            <input
+                              type="file"
+                              accept=".glb,model/gltf-binary"
+                              className="hidden"
+                              disabled={uploadingId === f.id}
+                              onChange={(e) => { handleUploadModel(f.id, e.target.files?.[0]); e.target.value = '' }}
+                            />
+                          </label>
+                          {bound && (
+                            <button type="button" onClick={() => handleDeleteModel(f.id)} className="press grid size-8 place-items-center rounded-full bg-white text-coral ring-1 ring-coral/25 hover:bg-coral hover:text-white">
+                              <Trash2 className="size-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            )
+          })()}
 
           {/* Tab 2: Posts Manager */}
           {tab === 'posts' && (

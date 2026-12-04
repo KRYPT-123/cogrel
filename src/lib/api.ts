@@ -88,6 +88,7 @@ export type SiteConfig = {
 }
 
 export type GachaCollectionItem = { figureId: number; count: number; firstAt: number; lastAt: number }
+export type GachaModelMeta = { figureId: number; filename: string; size: number; updatedAt: number }
 export type GachaState = {
   enabled: boolean
   tickets: number
@@ -98,6 +99,7 @@ export type GachaState = {
   browseTarget: number
   totalUnlocked: number
   totalCatalog: number
+  modelIds: number[]
   collection: GachaCollectionItem[]
 }
 
@@ -262,6 +264,18 @@ export const api = {
       }),
     exportData: (token: string) =>
       req<Record<string, unknown>>('/api/admin/export', { headers: { 'x-admin-token': token } }),
+    listModels: (token: string) =>
+      req<{ items: GachaModelMeta[] }>('/api/admin/figure-models', { headers: { 'x-admin-token': token } }),
+    uploadModel: (token: string, figureId: number, file: File) => {
+      const fd = new FormData()
+      fd.append('model', file)
+      return req<{ ok: true; figureId: number; filename: string; size: number; updatedAt: number }>(
+        `/api/admin/figure-models/${figureId}`,
+        { method: 'POST', headers: { 'x-admin-token': token }, body: fd },
+      )
+    },
+    deleteModel: (token: string, figureId: number) =>
+      req<{ ok: true }>(`/api/admin/figure-models/${figureId}`, { method: 'DELETE', headers: { 'x-admin-token': token } }),
   },
 }
 

@@ -183,6 +183,13 @@ async function initDatabase() {
       created_at INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_gacha_who ON gacha_draws(who, created_at DESC);
+    CREATE TABLE IF NOT EXISTS figure_models (
+      figure_id INTEGER PRIMARY KEY,
+      filename TEXT NOT NULL,
+      size INTEGER NOT NULL DEFAULT 0,
+      data_b64 TEXT NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
   `)
 
   // Safe migrations for existing local SQLite DBs
@@ -944,10 +951,12 @@ async function grantGachaTicket(who, amount = 1) {
 
 function figureRarityById(id) {
   const idx = (id - 1) % 50
-  if (idx < 2 || idx === 10) return 'SSR'
-  if (idx < 10) return 'SR'
-  if (idx < 25) return 'R'
-  return 'N'
+  if (idx < 3) return 'SP'   // 30 SP flagship legends
+  if (idx < 7) return 'SSR'  // 40 SSR
+  if (idx < 13) return 'S'   // 60 S
+  if (idx < 21) return 'SR'  // 80 SR
+  if (idx < 33) return 'R'   // 120 R
+  return 'N'                 // 170 N
 }
 
 function rollFigureId(packId) {
@@ -962,7 +971,14 @@ function rollFigureId(packId) {
     for (let i = 0; i < 50; i++) pool.push(catIdx * 50 + i + 1)
   }
   const r = Math.random()
-  const targetRarity = r < 0.06 ? 'SSR' : r < 0.22 ? 'SR' : r < 0.50 ? 'R' : 'N'
+  // 6-tier odds: SP 3%, SSR 6.5%, S 9.5%, SR 15%, R 26%, N 40%
+  const targetRarity =
+    r < 0.03 ? 'SP'
+      : r < 0.095 ? 'SSR'
+        : r < 0.19 ? 'S'
+          : r < 0.34 ? 'SR'
+            : r < 0.60 ? 'R'
+              : 'N'
   const filtered = pool.filter((id) => figureRarityById(id) === targetRarity)
   const pickPool = filtered.length ? filtered : pool
   const figureId = pickPool[Math.floor(Math.random() * pickPool.length)]
@@ -972,10 +988,13 @@ function rollFigureId(packId) {
 async function getGachaState(who) {
   const site = await getSiteConfig()
   const w = await ensureWallet(who)
-  const rows = await db.all(
-    'SELECT figure_id, COUNT(*) AS cnt, MIN(created_at) AS first_at, MAX(created_at) AS last_at FROM gacha_draws WHERE who = ? GROUP BY figure_id ORDER BY last_at DESC',
-    who,
-  )
+  const [rows, modelRows] = await Promise.all([
+    db.all(
+      'SELECT figure_id, COUNT(*) AS cnt, MIN(created_at) AS first_at, MAX(created_at) AS last_at FROM gacha_draws WHERE who = ? GROUP BY figure_id ORDER BY last_at DESC',
+      who,
+    ),
+    db.all('SELECT figure_id FROM figure_models'),
+  ])
   return {
     enabled: Boolean(site.enableBlindBox),
     tickets: w.tickets,
@@ -986,6 +1005,7 @@ async function getGachaState(who) {
     browseTarget: BROWSE_REWARD_SEC,
     totalUnlocked: rows.length,
     totalCatalog: 500,
+    modelIds: modelRows.map((m) => Number(m.figure_id)),
     collection: rows.map((r) => ({
       figureId: Number(r.figure_id),
       count: Number(r.cnt),
@@ -1053,6 +1073,169 @@ app.post('/api/gacha/draw', async (c) => {
   )
   const state = await getGachaState(who)
   return c.json({ figureId, rarity, isNew, count: Number(prev?.n || 0) + 1, packId, state }, 201)
+})
+
+// Custom 3D .glb Figurine Model Storage (allows Super Admin to attach real 3D sculpted .glb models to SP / any figure!)
+app.get('/api/gacha/model/:id', async (c) => {
+  const id = Number(c.req.param('id'))
+  if (!Number.isInteger(id) || id < 1 || id > 500) return c.json({ error: '无效角色编号' }, 400)
+  const row = await db.get('SELECT data_b64 FROM figure_models WHERE figure_id = ?', id)
+  if (!row) return new Response(null, { status: 404 })
+  const bytes = Buffer.from(row.data_b64, 'base64')
+  return new Response(bytes, {
+    headers: { 'content-type': 'model/gltf-binary', 'cache-control': 'public, max-age=86400' },
+  })
+})
+
+app.get('/api/admin/figure-models', async (c) => {
+  const me = await getAdmin(c)
+  if (!me) return c.json({ error: '需要管理员权限' }, 401)
+  const rows = await db.all('SELECT figure_id, filename, size, updated_at FROM figure_models ORDER BY updated_at DESC')
+  return c.json({
+    items: rows.map((r) => ({
+      figureId: Number(r.figure_id),
+      filename: r.filename,
+      size: Number(r.size || 0),
+      updatedAt: Number(r.updated_at),
+    })),
+  })
+})
+
+app.post('/api/admin/figure-models/:id', async (c) => {
+  const me = await getAdmin(c)
+  if (!me || me.role !== 'super') return c.json({ error: '仅超级管理员可上传 3D 模型' }, 403)
+  const id = Number(c.req.param('id'))
+  if (!Number.isInteger(id) || id < 1 || id > 500) return c.json({ error: '无效角色编号' }, 400)
+  const body = await c.req.parseBody()
+  const file = body.model
+  if (!(file instanceof File) || file.size === 0) return c.json({ error: '请选择 .glb 格式的 3D 模型文件' }, 422)
+  if (file.size > 10 * 1024 * 1024) return c.json({ error: '单个 .glb 模型不能超过 10MB' }, 422)
+  const filename = clean(file.name || `figure-${id}.glb`, 80)
+  if (!filename.toLowerCase().endsWith('.glb')) return c.json({ error: '仅支持二进制 .glb 模型格式（混元3D/Tripo3D/Blender 均可直接导出）' }, 422)
+  const bytes = Buffer.from(await file.arrayBuffer())
+  // Verify glTF binary magic header "glTF"
+  if (bytes.length < 12 || bytes.toString('ascii', 0, 4) !== 'glTF') {
+    return c.json({ error: '文件不是有效的二进制 glTF (.glb) 模型' }, 422)
+  }
+  const now = Date.now()
+  await db.run(
+    `INSERT INTO figure_models (figure_id, filename, size, data_b64, updated_at) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(figure_id) DO UPDATE SET filename = excluded.filename, size = excluded.size, data_b64 = excluded.data_b64, updated_at = excluded.updated_at`,
+    id, filename, bytes.length, bytes.toString('base64'), now,
+  )
+  return c.json({ ok: true, figureId: id, filename, size: bytes.length, updatedAt: now }, 201)
+})
+
+app.delete('/api/admin/figure-models/:id', async (c) => {
+  const me = await getAdmin(c)
+  if (!me || me.role !== 'super') return c.json({ error: '仅超级管理员可删除 3D 模型' }, 403)
+  const id = Number(c.req.param('id'))
+  await db.run('DELETE FROM figure_models WHERE figure_id = ?', id)
+  return c.json({ ok: true })
+})
+
+// Real editorial portrait proxy for the 500 collectible figures (Baidu Baike + Wikipedia with in-memory cache)
+const portraitCache = new Map()
+async function fetchWithTimeout(url, ms = 3000, headers = {}) {
+  const ac = new AbortController()
+  const t = setTimeout(() => ac.abort(), ms)
+  try {
+    return await fetch(url, {
+      signal: ac.signal,
+      redirect: 'follow',
+      headers: { 'user-agent': 'CogrelBlindBox/2.0 (https://cogrel.onrender.com)', ...headers },
+    })
+  } finally {
+    clearTimeout(t)
+  }
+}
+
+async function resolvePortraitUrl(rawName) {
+  const q = rawName.replace(/\s+\d+号$/u, '').replace(/致敬款$/u, '').trim()
+  if (!q) return ''
+  // 1. Try Baidu Baike Lemma Card API (works fast in CN and globally)
+  try {
+    const r = await fetchWithTimeout(
+      `https://baike.baidu.com/api/openapi/BaikeLemmaCardApi?scope=103&format=json&appid=379020&bk_key=${encodeURIComponent(q)}&bk_length=120`,
+      2600,
+    )
+    if (r.ok) {
+      const j = await r.json()
+      if (j && typeof j.image === 'string' && j.image.startsWith('http')) return j.image
+    }
+  } catch {}
+  // 2. Try zh.wikipedia.org summary API
+  try {
+    const r = await fetchWithTimeout(
+      `https://zh.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(q)}`,
+      2600,
+    )
+    if (r.ok) {
+      const j = await r.json()
+      const img = j?.originalimage?.source || j?.thumbnail?.source
+      if (typeof img === 'string' && img.startsWith('http')) return img
+    }
+  } catch {}
+  // 3. Try en.wikipedia.org search -> summary API (great for English/rap/sports names)
+  try {
+    const s = await fetchWithTimeout(
+      `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(q)}&srlimit=1&format=json`,
+      2600,
+    )
+    if (s.ok) {
+      const sj = await s.json()
+      const title = sj?.query?.search?.[0]?.title
+      if (title) {
+        const r = await fetchWithTimeout(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`, 2600)
+        if (r.ok) {
+          const j = await r.json()
+          const img = j?.thumbnail?.source || j?.originalimage?.source
+          if (typeof img === 'string' && img.startsWith('http')) return img
+        }
+      }
+    }
+  } catch {}
+  return ''
+}
+
+app.get('/api/gacha/portrait', async (c) => {
+  const name = clean(c.req.query('name') || '', 48)
+  if (!name) return new Response(null, { status: 204 })
+  const key = name.toLowerCase()
+  const cached = portraitCache.get(key)
+  if (cached) {
+    if (!cached.bytes) return new Response(null, { status: 204 })
+    return new Response(cached.bytes, {
+      headers: { 'content-type': cached.mime, 'cache-control': 'public, max-age=86400' },
+    })
+  }
+  const imgUrl = await resolvePortraitUrl(name)
+  if (!imgUrl) {
+    if (portraitCache.size > 160) portraitCache.clear()
+    portraitCache.set(key, { bytes: null, mime: '' })
+    return new Response(null, { status: 204 })
+  }
+  try {
+    const imgRes = await fetchWithTimeout(imgUrl, 3500, { referer: 'https://baike.baidu.com/' })
+    const mime = imgRes.headers.get('content-type') || 'image/jpeg'
+    if (!imgRes.ok || !mime.startsWith('image/')) {
+      portraitCache.set(key, { bytes: null, mime: '' })
+      return new Response(null, { status: 204 })
+    }
+    const bytes = new Uint8Array(await imgRes.arrayBuffer())
+    if (bytes.byteLength < 800 || bytes.byteLength > 4 * 1024 * 1024) {
+      portraitCache.set(key, { bytes: null, mime: '' })
+      return new Response(null, { status: 204 })
+    }
+    if (portraitCache.size > 160) portraitCache.clear()
+    portraitCache.set(key, { bytes, mime })
+    return new Response(bytes, {
+      headers: { 'content-type': mime, 'cache-control': 'public, max-age=86400' },
+    })
+  } catch {
+    portraitCache.set(key, { bytes: null, mime: '' })
+    return new Response(null, { status: 204 })
+  }
 })
 
 // Serve DB-persisted uploads first (works permanently on free ephemeral cloud containers!), falling back to local disk.

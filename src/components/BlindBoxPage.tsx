@@ -1,16 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AnimatePresence, motion } from 'motion/react'
 import {
-  Gift, Sparkles, RotateCcw, Share2, Layers, BookOpen, Minus, Plus, Clock, PenSquare, Search, X, Lock, Check, ChevronRight, ArrowDown,
+  Gift, Sparkles, RotateCcw, Share2, Layers, BookOpen, Minus, Plus, Clock, PenSquare,
+  Search, X, Lock, Check, ChevronRight, ArrowDown, Volume2, VolumeX,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, type GachaState } from '../lib/api'
-import { ALL_FIGURES, FIGURE_BY_ID, FIGURE_CATEGORIES, PACK_THEMES, RARITY_META, type Figure, type FigureCategory, type Rarity } from '../data/figures'
+import {
+  ALL_FIGURES, FIGURE_BY_ID, FIGURE_CATEGORIES, PACK_THEMES, RARITY_META, RARITY_ORDER,
+  type Figure, type FigureCategory, type Rarity,
+} from '../data/figures'
 import { useApp } from '../lib/ctx'
+import {
+  isGachaMuted, playBoxPop, playMorphChime, playSpringTick, playTearTick, setGachaMuted,
+} from '../lib/gachaSfx'
 import { ModalShell } from './ModalShell'
-import { ChibiToySvg, CrystalBlindBox, FigureDiorama3D, HoloFigureCard } from './FigureArt'
+import { BlindBox3DStage, type BoxStage } from './BlindBox3DStage'
 
-type Stage = 'seal' | 'pull' | 'flip' | 'showcase'
+function portraitUrlOf(name: string) {
+  return `/api/gacha/portrait?name=${encodeURIComponent(name)}`
+}
 
 export function BlindBoxPage() {
   const { openPublish, refreshKey, bumpRefresh } = useApp()
@@ -18,14 +26,17 @@ export function BlindBoxPage() {
   const [loading, setLoading] = useState(true)
 
   const [packId, setPackId] = useState(PACK_THEMES[0].id)
-  const [stage, setStage] = useState<Stage>('seal')
+  const [stage, setStage] = useState<BoxStage>('seal')
   const [tear, setTear] = useState(0) // 0..1
   const [pull, setPull] = useState(0) // 0..1
   const [flip, setFlip] = useState(0) // 0..1
   const [viewMode, setViewMode] = useState<'figurine' | 'card'>('figurine')
   const [zoom, setZoom] = useState(1)
+  const [morphNonce, setMorphNonce] = useState(0)
+  const [muted, setMuted] = useState(() => isGachaMuted())
 
   const [pulled, setPulled] = useState<{ figure: Figure; isNew: boolean; count: number } | null>(null)
+  const [portraitImg, setPortraitImg] = useState<HTMLImageElement | null>(null)
   const [drawing, setDrawing] = useState(false)
 
   // Collection Dex Modal
@@ -45,6 +56,20 @@ export function BlindBoxPage() {
   }, [])
 
   useEffect(() => { loadState() }, [loadState, refreshKey])
+
+  // Load real editorial portrait whenever a figure is pulled or selected from Dex
+  useEffect(() => {
+    setPortraitImg(null)
+    if (!pulled?.figure) return
+    let cancelled = false
+    const img = new Image()
+    img.crossOrigin = 'anonymous'
+    img.onload = () => {
+      if (!cancelled && img.naturalWidth > 40) setPortraitImg(img)
+    }
+    img.src = portraitUrlOf(pulled.figure.name)
+    return () => { cancelled = true }
+  }, [pulled?.figure.id, pulled?.figure.name])
 
   // Live 1-second local countdown mirror for the 3-minute browse bar
   const [localSec, setLocalSec] = useState(0)
@@ -68,6 +93,7 @@ export function BlindBoxPage() {
     setZoom(1)
     setViewMode('figurine')
     setPulled(null)
+    setPortraitImg(null)
   }
 
   const executeDraw = async () => {
@@ -78,9 +104,13 @@ export function BlindBoxPage() {
       const fig = FIGURE_BY_ID.get(res.figureId) ?? ALL_FIGURES[0]
       setPulled({ figure: fig, isNew: res.isNew, count: res.count })
       setState(res.state)
-      setStage('flip')
-      setFlip(0)
+      playBoxPop()
+      setStage('ejecting')
       bumpRefresh()
+      setTimeout(() => {
+        setFlip(0)
+        setStage('flip')
+      }, 640)
     } catch (err) {
       toast.error((err as Error).message)
       setPull(0)
@@ -93,15 +123,25 @@ export function BlindBoxPage() {
 
   const completeFlip = () => {
     setFlip(1)
+    const r = pulled?.figure.rarity
+    playMorphChime(r === 'SP' || r === 'SSR' || r === 'S' || r === 'SR')
     setTimeout(() => {
       setStage('showcase')
-      setViewMode('figurine')
-    }, 650)
+      setViewMode('card')
+      setMorphNonce((n) => n + 1)
+    }, 520)
+  }
+
+  const toggleViewMode = () => {
+    const next = viewMode === 'figurine' ? 'card' : 'figurine'
+    playMorphChime(false)
+    setViewMode(next)
+    setMorphNonce((n) => n + 1)
   }
 
   const sharePulled = async () => {
     if (!pulled) return
-    const text = `我在 Cogrel 抽到了【${pulled.figure.rarity} · ${pulled.figure.name}（${pulled.figure.alias}）】编号 ${pulled.figure.code}/500！来 Cogrel 发文或浏览 3 分钟一起开盲盒：${location.origin}`
+    const text = `我在 Cogrel 开盲盒抽到了【${pulled.figure.rarity} · ${pulled.figure.name}（${pulled.figure.alias}）】编号 ${pulled.figure.code}/500！来 Cogrel 发文或浏览 3 分钟一起开盲盒：${location.origin}`
     try {
       await navigator.clipboard.writeText(text)
       toast.success('炫耀文案已复制，快发给朋友吧！')
@@ -117,7 +157,7 @@ export function BlindBoxPage() {
           <Lock className="mx-auto size-10 text-east" />
           <h1 className="font-display mt-3 text-[24px] font-bold text-ink">潮玩盲盒功能已暂时关闭</h1>
           <p className="mt-2 text-[13.5px] text-mute">
-            管理员当前关闭了盲盒抽卡功能。你之前收集的所有人物手办均已安全保存，待管理员重新开启后即可继续抽取与查看。
+            管理员当前关闭了盲盒抽卡功能。你之前收集的所有人物手办与卡牌均已安全保存，待管理员重新开启后即可继续抽取与查看。
           </p>
         </div>
       </section>
@@ -125,6 +165,7 @@ export function BlindBoxPage() {
   }
 
   const ownedMap = new Map((state?.collection || []).map((c) => [c.figureId, c.count]))
+  const modelSet = new Set(state?.modelIds || [])
   const fmtTime = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
   const canDraw = Boolean(state && state.tickets > 0 && state.dailyDrawn < state.dailyLimit)
 
@@ -140,175 +181,180 @@ export function BlindBoxPage() {
   })
 
   return (
-    <section className="mx-auto max-w-[1160px] space-y-5 pb-16 pt-2">
-      {/* Top Status & Earning Strip (Liquid Glass) */}
+    <section className="mx-auto max-w-[1140px] space-y-4 pb-16 pt-2">
+      {/* Top Glass HUD: Tickets, 3-Min Timer, Daily Cap, Collection Dex & SFX */}
       <div className="glass flex flex-wrap items-center justify-between gap-3 rounded-[24px] px-5 py-3.5">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2.5">
-            <span className="brand-gradient grid size-10 place-items-center rounded-2xl text-white shadow-md">
-              <Gift className="size-5" />
-            </span>
-            <div>
-              <h1 className="font-display text-[21px] font-bold leading-tight text-ink">Cogrel 潮玩盲盒 · 500 款古今中外人物</h1>
-              <p className="text-[12px] text-mute">发表 1 篇文章 +1 抽 · 浏览满 3 分钟 +1 抽 · 每日上限 {state?.dailyLimit ?? 30} 张</p>
-            </div>
+        <div className="flex items-center gap-3">
+          <span className="brand-gradient grid size-10 place-items-center rounded-2xl text-white shadow-md">
+            <Gift className="size-5" />
+          </span>
+          <div>
+            <h1 className="font-display text-[20px] font-bold leading-tight text-ink sm:text-[22px]">
+              Cogrel 潮玩盲盒 · 500 款古今中外人物
+            </h1>
+            <p className="text-[12px] text-mute">
+              发表 1 篇文章 +1 抽 · 浏览满 3 分钟 +1 抽 · 每日上限 30 张
+            </p>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* Ticket Wallet */}
           <div className="glass-soft flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[12.5px]">
             <Sparkles className="size-3.5 text-amber-500" />
             <span className="text-mute">可用机会</span>
-            <b className="text-[15px] font-bold tabular-nums text-ink">{state?.tickets ?? 0}</b>
-            <span className="text-[11.5px] tabular-nums text-mute">· 今日 {state?.dailyDrawn ?? 0}/{state?.dailyLimit ?? 30}</span>
+            <b className="text-[15px] tabular-nums text-ink">{state?.tickets ?? 0}</b>
+            <span className="text-[11px] text-mute">· 今日 {state?.dailyDrawn ?? 0}/{state?.dailyLimit ?? 30}</span>
           </div>
 
-          {/* Live 3-minute Browse Energy Pill */}
-          <div className="glass-soft flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[12px]" title="在 Cogrel 任意页面浏览满 3 分钟自动奖励 +1 抽">
+          <div className="glass-soft flex items-center gap-2 rounded-full px-3 py-1.5 text-[12px]" title="保持在站内活跃浏览满 3 分钟自动发放 +1 抽">
             <Clock className="size-3.5 text-east" />
-            <span className="tabular-nums font-semibold text-ink">{fmtTime(localSec)} / 03:00</span>
-            <span className="h-1.5 w-12 overflow-hidden rounded-full bg-white/50">
-              <span className="block h-full rounded-full bg-east transition-all" style={{ width: `${Math.min(100, (localSec / 180) * 100)}%` }} />
-            </span>
+            <span className="font-mono tabular-nums text-ink">{fmtTime(localSec)} / 03:00</span>
+            <div className="h-1.5 w-12 overflow-hidden rounded-full bg-sky-900/15">
+              <div
+                className="h-full rounded-full bg-east transition-[width] duration-700"
+                style={{ width: `${Math.min(100, (localSec / (state?.browseTarget || 180)) * 100)}%` }}
+              />
+            </div>
           </div>
 
-          <button type="button" onClick={() => setDexOpen(true)} className="press glass-soft inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-semibold text-ink hover:bg-white/60">
-            <BookOpen className="size-3.5 text-east" /> 图鉴 {state?.totalUnlocked ?? 0}/500
+          <button
+            type="button"
+            onClick={() => setDexOpen(true)}
+            className="press glass-soft inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-semibold text-ink hover:bg-white/60"
+          >
+            <BookOpen className="size-3.5 text-east" />
+            图鉴 {state?.totalUnlocked ?? 0}/500
           </button>
 
-          <button type="button" onClick={() => openPublish()} className="press brand-gradient inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-semibold text-white shadow">
+          <button
+            type="button"
+            onClick={() => openPublish()}
+            className="press brand-gradient inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-semibold text-white shadow-sm hover:brightness-105"
+          >
             <PenSquare className="size-3.5" /> 发文领 +1 抽
+          </button>
+
+          <button
+            type="button"
+            aria-label={muted ? '开启音效' : '静音'}
+            onClick={() => { const next = !muted; setMuted(next); setGachaMuted(next) }}
+            className="press glass-soft grid size-9 place-items-center rounded-full text-ink hover:bg-white/60"
+          >
+            {muted ? <VolumeX className="size-4 text-mute" /> : <Volume2 className="size-4 text-east" />}
           </button>
         </div>
       </div>
 
-      {/* Pack Series Selector (allow re-picking blind-box pack anytime on Stage 1 or Showcase) */}
-      {(stage === 'seal' || stage === 'showcase') && (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          {PACK_THEMES.map((p) => {
-            const active = packId === p.id
-            return (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => resetPack(p.id)}
-                className={`press glass flex items-center justify-between rounded-2xl px-4 py-3 text-left transition-all ${
-                  active ? 'ring-2 ring-east shadow-[var(--shadow-lift)]' : 'opacity-85 hover:opacity-100'
-                }`}
-              >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="size-3 shrink-0 rounded-full" style={{ background: p.accent }} />
-                    <span className="truncate text-[14px] font-bold text-ink">{p.name}</span>
-                  </div>
-                  <p className="mt-0.5 truncate text-[11.5px] text-mute">{p.sub}</p>
+      {/* Pack Theme Switcher (Redraw / Switch Pack) */}
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+        {PACK_THEMES.map((p) => {
+          const active = p.id === packId
+          return (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => resetPack(p.id)}
+              className={`press flex items-center justify-between rounded-2xl px-4 py-3 text-left transition-all ${
+                active
+                  ? 'glass ring-2 ring-white shadow-md'
+                  : 'glass-soft opacity-80 hover:opacity-100'
+              }`}
+            >
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="size-2.5 rounded-full" style={{ background: p.accent }} />
+                  <span className="truncate text-[13.5px] font-bold text-ink">{p.name}</span>
                 </div>
-                <span className="ml-2 shrink-0 rounded-full bg-white/55 px-2.5 py-0.5 text-[11px] font-semibold text-[#0b1f33]">
-                  {active ? '当前卡包' : p.badge}
-                </span>
-              </button>
-            )
-          })}
-        </div>
-      )}
+                <p className="mt-0.5 truncate text-[11.5px] text-mute">{p.sub}</p>
+              </div>
+              <span className="ml-2 shrink-0 rounded-full bg-white/75 px-2.5 py-0.5 text-[11px] font-semibold text-[#0b1f33]">
+                {active ? '当前卡包' : p.badge}
+              </span>
+            </button>
+          )
+        })}
+      </div>
 
-      {/* MAIN LIQUID GLASS BLIND-BOX STAGE (matches reference video gameplay over glassmorphism!) */}
-      <div className="glass relative flex min-h-[540px] flex-col items-center justify-between overflow-hidden rounded-[32px] px-4 py-7 sm:min-h-[580px] sm:px-8">
-        {/* Stage Header Subtitle */}
-        <div className="text-center">
-          <p className="text-[11.5px] font-semibold tracking-[0.22em] text-mute uppercase">
-            {stage === 'showcase' && pulled ? `FIGURE BOX · ${pulled.figure.categoryLabel} · ${pulled.figure.code}` : `COGREL FIGURE BOX · ${pack.name}`}
-          </p>
-          {stage === 'showcase' && pulled && (
-            <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className="mt-1">
-              <h2 className="font-display text-[28px] font-bold text-ink">{pulled.figure.name}</h2>
-              <p className="mt-0.5 flex items-center justify-center gap-2 text-[12.5px] text-mute">
-                <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white" style={{ background: RARITY_META[pulled.figure.rarity].bg }}>
+      {/* MAIN LIQUID GLASS 3D BLIND-BOX STAGE */}
+      <div className="glass relative flex min-h-[550px] flex-col items-center justify-between overflow-hidden rounded-[32px] px-4 py-6 sm:min-h-[600px] sm:px-8">
+        {/* Stage Header / Figure Reveal Title (exact clean editorial hierarchy of 00:13) */}
+        <div className="z-10 text-center">
+          {stage === 'showcase' && pulled ? (
+            <>
+              <p className="text-[11px] font-semibold tracking-[0.22em] text-mute uppercase">
+                FIGURE BOX · {pulled.figure.categoryLabel} · VOL.01
+              </p>
+              <h2 className="font-display mt-1 text-[28px] font-bold text-ink sm:text-[34px]">
+                {pulled.figure.name}
+              </h2>
+              <div className="mt-1.5 flex flex-wrap items-center justify-center gap-2 text-[12px]">
+                <span className="rounded-full px-2.5 py-0.5 font-bold text-white shadow-sm" style={{ background: RARITY_META[pulled.figure.rarity].bg }}>
                   {RARITY_META[pulled.figure.rarity].label}
                 </span>
-                <span>{pulled.figure.alias}</span>
-                <span className="inline-flex items-center gap-0.5 text-jade font-semibold">
-                  <Check className="size-3.5" /> {pulled.isNew ? '新解锁并加入图鉴' : `已收集 ×${pulled.count}`}
+                <span className="font-medium text-ink">{pulled.figure.alias}</span>
+                <span className="inline-flex items-center gap-1 text-mute">
+                  <Check className="size-3.5 text-jade" />
+                  {pulled.isNew ? '1 张卡牌已加入收藏' : `已收集 ×${pulled.count}`}
                 </span>
-              </p>
-            </motion.div>
+              </div>
+            </>
+          ) : (
+            <p className="text-[11.5px] font-semibold tracking-[0.28em] text-mute uppercase">
+              FIGURE BOX · {pack.name}
+            </p>
           )}
         </div>
 
-        {/* Center Visual Object */}
-        <div className="relative my-2 flex flex-1 items-center justify-center">
-          <AnimatePresence mode="wait">
-            {(stage === 'seal' || stage === 'pull') && (
-              <motion.div
-                key="box"
-                initial={{ opacity: 0, scale: 0.9 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 1.18, filter: 'blur(8px)' }}
-                transition={{ duration: 0.35 }}
-              >
-                <CrystalBlindBox
-                  packName={pack.name}
-                  packBadge={pack.badge}
-                  gradient={pack.gradient}
-                  accent={pack.accent}
-                  tear={tear}
-                  pull={pull}
-                />
-              </motion.div>
-            )}
-
-            {stage === 'flip' && pulled && (
-              <motion.div
-                key="card-flip"
-                initial={{ opacity: 0, y: 50, scale: 0.72 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.9 }}
-                transition={{ type: 'spring', bounce: 0.25, duration: 0.6 }}
-              >
-                <HoloFigureCard figure={pulled.figure} flip={flip} />
-              </motion.div>
-            )}
-
-            {stage === 'showcase' && pulled && (
-              <motion.div
-                key={`showcase-${viewMode}`}
-                initial={{ opacity: 0, scale: 0.88 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.92 }}
-                transition={{ type: 'spring', bounce: 0.2, duration: 0.45 }}
-              >
-                {viewMode === 'figurine' ? (
-                  <FigureDiorama3D figure={pulled.figure} zoom={zoom} />
-                ) : (
-                  <div style={{ transform: `scale(${zoom})` }} className="transition-transform duration-200">
-                    <HoloFigureCard figure={pulled.figure} flip={1} />
-                  </div>
-                )}
-              </motion.div>
-            )}
-          </AnimatePresence>
+        {/* REAL-TIME THREE.JS 3D WEBGL CANVAS */}
+        <div className="relative z-10 flex w-full flex-1 items-center justify-center">
+          <BlindBox3DStage
+            stage={stage}
+            packName={pack.name}
+            packBadge={pack.badge}
+            accent={pack.accent}
+            tear={tear}
+            pull={pull}
+            flip={flip}
+            figure={pulled?.figure ?? null}
+            hasCustomModel={Boolean(pulled && modelSet.has(pulled.figure.id))}
+            viewMode={viewMode}
+            zoom={zoom}
+            morphNonce={morphNonce}
+            portraitImg={portraitImg}
+          />
+          {stage === 'showcase' && (
+            <p className="pointer-events-none absolute bottom-1 text-[11.5px] text-mute/90">
+              {viewMode === 'card'
+                ? `移动鼠标感受 ${pulled ? RARITY_META[pulled.figure.rarity].foilDesc : '光栅闪卡折射'} · 点击下方「切换手办」查看 3D 场景`
+                : '按住拖动可 360° 旋转欣赏 3D 建筑场景与立体手办'}
+            </p>
+          )}
         </div>
 
-        {/* Bottom Tactile Control Area (Exact Reference Video 4-Step Sliders + Dock) */}
-        <div className="flex w-full flex-col items-center">
+        {/* BOTTOM TACTILE CONTROLS (Exact 4-Stage Reference Mechanics) */}
+        <div className="z-10 flex w-full flex-col items-center pt-1">
           {stage === 'seal' && (
             canDraw ? (
               <HorizontalSlider
                 label="撕开封条 →"
                 value={tear}
-                onChange={setTear}
-                onComplete={() => { setTear(1); setStage('pull') }}
+                onChange={(v) => setTear(v)}
+                onTick={(v) => playTearTick(v)}
+                onComplete={() => { setTear(1); setStage('pull'); setPull(0) }}
               />
             ) : (
-              <div className="glass-soft flex flex-wrap items-center justify-center gap-3 rounded-full px-5 py-2.5 text-[13px] text-ink">
+              <div className="glass-soft flex flex-wrap items-center justify-center gap-3 rounded-2xl px-5 py-3 text-[13px] text-ink">
                 <span>
                   {state && state.dailyDrawn >= state.dailyLimit
-                    ? `今日已抽满 ${state.dailyLimit} 张上限，明天再来开盲盒！`
-                    : '抽卡机会已用完：发 1 篇文章或等待 3 分钟浏览进度条充满即可 +1 抽'}
+                    ? '今日 30 张抽卡上限已达成，明天再来吧！'
+                    : '暂无可用抽卡机会：发表 1 篇文章或浏览满 3 分钟即可自动 +1 抽'}
                 </span>
-                <button type="button" onClick={() => openPublish()} className="press brand-gradient h-8 rounded-full px-3.5 text-[12px] font-semibold text-white">
-                  去发文章 +1 抽
+                <button
+                  type="button"
+                  onClick={() => openPublish()}
+                  className="press brand-gradient inline-flex h-8 items-center gap-1 rounded-full px-3.5 text-[12px] font-semibold text-white"
+                >
+                  <PenSquare className="size-3.5" /> 去发文领抽卡
                 </button>
               </div>
             )
@@ -316,18 +362,26 @@ export function BlindBoxPage() {
 
           {stage === 'pull' && (
             <VerticalSpringSlider
-              label={drawing ? '开启中...' : '下拉弹出 ↓'}
+              label={drawing ? '正在弹出盲盒...' : '下拉弹出 ↓'}
               value={pull}
-              onChange={setPull}
-              onComplete={() => { setPull(1); executeDraw() }}
+              onChange={(v) => setPull(v)}
+              onTick={(v) => playSpringTick(v)}
+              onComplete={executeDraw}
             />
+          )}
+
+          {stage === 'ejecting' && (
+            <p className="animate-pulse text-[12.5px] font-semibold tracking-wider text-ink">
+              正在开启盲盒...
+            </p>
           )}
 
           {stage === 'flip' && (
             <HorizontalSlider
               label="翻转卡片 →"
               value={flip}
-              onChange={setFlip}
+              onChange={(v) => setFlip(v)}
+              onTick={(v) => playTearTick(v)}
               onComplete={completeFlip}
             />
           )}
@@ -335,21 +389,21 @@ export function BlindBoxPage() {
           {stage === 'showcase' && pulled && (
             <div className="glass-soft flex flex-wrap items-center justify-center gap-2 rounded-full p-1.5 shadow-lg">
               {/* Zoom - 100% + */}
-              <div className="inline-flex items-center gap-1 rounded-full bg-white/45 px-2 py-1 text-[12px] font-semibold text-[#0b1f33]">
-                <button type="button" aria-label="缩小" onClick={() => setZoom((z) => Math.max(0.75, +(z - 0.1).toFixed(2)))} className="press grid size-6 place-items-center rounded-full hover:bg-white/70">
+              <div className="inline-flex items-center gap-1 rounded-full bg-white/55 px-2 py-1 text-[12px] font-semibold text-[#0b1f33]">
+                <button type="button" aria-label="缩小" onClick={() => setZoom((z) => Math.max(0.75, +(z - 0.1).toFixed(2)))} className="press grid size-6 place-items-center rounded-full hover:bg-white/80">
                   <Minus className="size-3.5" />
                 </button>
                 <span className="w-10 text-center tabular-nums">{Math.round(zoom * 100)}%</span>
-                <button type="button" aria-label="放大" onClick={() => setZoom((z) => Math.min(1.25, +(z + 0.1).toFixed(2)))} className="press grid size-6 place-items-center rounded-full hover:bg-white/70">
+                <button type="button" aria-label="放大" onClick={() => setZoom((z) => Math.min(1.25, +(z + 0.1).toFixed(2)))} className="press grid size-6 place-items-center rounded-full hover:bg-white/80">
                   <Plus className="size-3.5" />
                 </button>
               </div>
 
-              {/* Toggle Card <-> 3D Figurine */}
+              {/* Toggle Card <-> 3D Figurine (with 00:18 sparkle morph!) */}
               <button
                 type="button"
-                onClick={() => setViewMode((m) => (m === 'figurine' ? 'card' : 'figurine'))}
-                className="press inline-flex h-9 items-center gap-1.5 rounded-full bg-white/75 px-4 text-[12.5px] font-semibold text-[#0b1f33] hover:bg-white"
+                onClick={toggleViewMode}
+                className="press inline-flex h-9 items-center gap-1.5 rounded-full bg-white/80 px-4 text-[12.5px] font-semibold text-[#0b1f33] hover:bg-white"
               >
                 <Layers className="size-3.5 text-east" />
                 {viewMode === 'figurine' ? '切换卡片' : '切换手办'}
@@ -359,7 +413,7 @@ export function BlindBoxPage() {
               <button
                 type="button"
                 onClick={sharePulled}
-                className="press inline-flex h-9 items-center gap-1.5 rounded-full bg-white/75 px-4 text-[12.5px] font-semibold text-[#0b1f33] hover:bg-white"
+                className="press inline-flex h-9 items-center gap-1.5 rounded-full bg-white/80 px-4 text-[12.5px] font-semibold text-[#0b1f33] hover:bg-white"
               >
                 <Share2 className="size-3.5 text-east" /> 分享这一盒
               </button>
@@ -378,11 +432,11 @@ export function BlindBoxPage() {
       </div>
 
       {/* 500-Figure Collection Dex Modal */}
-      <ModalShell open={dexOpen} onClose={() => setDexOpen(false)} maxWidthClass="max-w-[920px]" ariaLabel="Cogrel 500款盲盒图鉴">
+      <ModalShell open={dexOpen} onClose={() => setDexOpen(false)} maxWidthClass="max-w-[940px]" ariaLabel="Cogrel 500款盲盒图鉴">
         <div className="flex items-center justify-between border-b border-sky-900/[0.08] px-6 py-4">
           <div>
             <h2 className="text-[18px] font-bold text-ink">Cogrel 人物潮玩图鉴（已收集 {state?.totalUnlocked ?? 0} / 500）</h2>
-            <p className="text-[12.5px] text-mute">涵盖古今中外 10 大领域共 500 款原创风格化公仔，点击已解锁款可回到 3D 展示台欣赏</p>
+            <p className="text-[12.5px] text-mute">涵盖古今中外 10 大领域共 500 位传奇人物，点击已解锁款可回到 3D 展示台旋转欣赏</p>
           </div>
           <button type="button" onClick={() => setDexOpen(false)} className="press grid size-8 place-items-center rounded-full text-mute hover:bg-sky-900/[0.06]">
             <X className="size-4" />
@@ -395,10 +449,10 @@ export function BlindBoxPage() {
               <Search className="size-3.5 text-mute" />
               <input value={dexQuery} onChange={(e) => setDexQuery(e.target.value)} placeholder="搜索 500 位人物或编号..." className="ml-2 w-full bg-transparent text-[13px] outline-none" />
             </div>
-            {(['all', 'SSR', 'SR', 'R', 'N'] as const).map((r) => (
+            {(['all', ...RARITY_ORDER] as const).map((r) => (
               <button key={r} type="button" onClick={() => setDexRarity(r)}
                 className={`press h-8 rounded-full px-3 text-[12px] font-semibold ${dexRarity === r ? 'bg-[#0b1f33] text-white' : 'bg-white text-ink-2 ring-1 ring-sky-900/10'}`}>
-                {r === 'all' ? '全部稀有度' : r}
+                {r === 'all' ? '全部 6 级' : r === 'SP' ? 'SP (30限定)' : r}
               </button>
             ))}
             <label className="ml-auto inline-flex cursor-pointer items-center gap-1.5 text-[12.5px] font-medium text-ink">
@@ -423,32 +477,19 @@ export function BlindBoxPage() {
             const cnt = ownedMap.get(f.id) || 0
             const unlocked = cnt > 0
             return (
-              <button
+              <DexCardTile
                 key={f.id}
-                type="button"
-                disabled={!unlocked}
-                onClick={() => {
+                figure={f}
+                count={cnt}
+                unlocked={unlocked}
+                onSelect={() => {
                   setPulled({ figure: f, isNew: false, count: cnt })
                   setStage('showcase')
                   setViewMode('figurine')
+                  setMorphNonce((n) => n + 1)
                   setDexOpen(false)
                 }}
-                className={`flex flex-col items-center rounded-2xl p-3 text-center transition-all ${
-                  unlocked
-                    ? 'press bg-white ring-1 ring-sky-500/20 shadow-sm hover:-translate-y-0.5 hover:shadow-md'
-                    : 'cursor-default bg-sky-900/[0.04] opacity-65'
-                }`}
-              >
-                <div className="flex w-full items-center justify-between text-[10px] font-bold">
-                  <span className="font-mono text-mute">{f.code}</span>
-                  <span className="rounded-full px-1.5 py-0.5 text-white" style={{ background: RARITY_META[f.rarity].bg }}>{f.rarity}</span>
-                </div>
-                <div className={`my-1 ${unlocked ? '' : 'grayscale opacity-35 blur-[1px]'}`}>
-                  <ChibiToySvg figure={f} size={74} />
-                </div>
-                <p className="truncate w-full text-[13px] font-bold text-ink">{f.name}</p>
-                <p className="truncate w-full text-[11px] text-mute">{unlocked ? `${f.alias} · ×${cnt}` : '未解锁'}</p>
-              </button>
+              />
             )
           })}
           {dexFiltered.length > 120 && (
@@ -462,28 +503,91 @@ export function BlindBoxPage() {
   )
 }
 
-/** 1:1 Pointer-tracked Horizontal Slider (Stage 1 撕开封条 & Stage 3 翻转卡片) */
+/** Sleek Collector Card Tile inside the 500-Figure Dex (shows real portrait when unlocked, sealed metallic silhouette when locked) */
+function DexCardTile({
+  figure,
+  count,
+  unlocked,
+  onSelect,
+}: {
+  figure: Figure
+  count: number
+  unlocked: boolean
+  onSelect: () => void
+}) {
+  const [imgOk, setImgOk] = useState(true)
+  const [c1, c2] = figure.palette
+  return (
+    <button
+      type="button"
+      disabled={!unlocked}
+      onClick={onSelect}
+      className={`flex flex-col items-center rounded-2xl p-2.5 text-center transition-all ${
+        unlocked
+          ? 'press bg-white ring-1 ring-sky-500/25 shadow-sm hover:-translate-y-0.5 hover:shadow-md'
+          : 'cursor-default bg-sky-900/[0.04] opacity-70'
+      }`}
+    >
+      <div className="flex w-full items-center justify-between text-[10px] font-bold">
+        <span className="font-mono text-mute">{figure.code}</span>
+        <span className="rounded-full px-1.5 py-0.5 text-white" style={{ background: RARITY_META[figure.rarity].bg }}>{figure.rarity}</span>
+      </div>
+      <div
+        className="relative my-2 flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-xl"
+        style={{ background: unlocked ? `linear-gradient(135deg, ${c1}, ${c2})` : 'linear-gradient(135deg, #cbd5e1, #94a3b8)' }}
+      >
+        {unlocked && imgOk ? (
+          <img
+            src={portraitUrlOf(figure.name)}
+            alt={figure.name}
+            loading="lazy"
+            onError={() => setImgOk(false)}
+            className="h-full w-full object-cover object-top"
+          />
+        ) : (
+          <span className="font-display text-[26px] font-bold text-white/85 drop-shadow">
+            {unlocked ? figure.name.slice(0, 1) : '?'}
+          </span>
+        )}
+      </div>
+      <p className="w-full truncate text-[13px] font-bold text-ink">{figure.name}</p>
+      <p className="w-full truncate text-[11px] text-mute">{unlocked ? `${figure.alias} · ×${count}` : '待解锁'}</p>
+    </button>
+  )
+}
+
+/**
+ * 1:1 Pointer-tracked Horizontal Slider matching reference video 00:01-00:03 & 00:09-00:11
+ * Includes smooth spring-back on early release and tactile tick audio feedback!
+ */
 function HorizontalSlider({
   label,
   value,
   onChange,
+  onTick,
   onComplete,
 }: {
   label: string
   value: number
   onChange: (v: number) => void
+  onTick?: (v: number) => void
   onComplete: () => void
 }) {
   const trackRef = useRef<HTMLDivElement>(null)
   const dragging = useRef(false)
   const completed = useRef(false)
+  const lastTick = useRef(0)
 
   const updateFromClientX = (clientX: number) => {
     const el = trackRef.current
     if (!el || completed.current) return
     const rect = el.getBoundingClientRect()
-    const thumbW = 54
+    const thumbW = 56
     const ratio = Math.max(0, Math.min(1, (clientX - rect.left - thumbW / 2) / (rect.width - thumbW)))
+    if (Math.abs(ratio - lastTick.current) >= 0.065) {
+      lastTick.current = ratio
+      onTick?.(ratio)
+    }
     onChange(ratio)
     if (ratio >= 0.88) {
       completed.current = true
@@ -495,13 +599,14 @@ function HorizontalSlider({
 
   return (
     <div className="flex flex-col items-center gap-2">
-      <span className="text-[12.5px] font-semibold tracking-wide text-ink">{label}</span>
+      <span className="text-[12.5px] font-semibold tracking-wider text-ink">{label}</span>
       <div
         ref={trackRef}
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId)
           dragging.current = true
           completed.current = false
+          lastTick.current = 0
           updateFromClientX(e.clientX)
         }}
         onPointerMove={(e) => { if (dragging.current) updateFromClientX(e.clientX) }}
@@ -515,10 +620,10 @@ function HorizontalSlider({
           dragging.current = false
         }}
         style={{ touchAction: 'none' }}
-        className="glass-soft relative h-[48px] w-[260px] cursor-pointer overflow-hidden rounded-full p-1.5 shadow-inner sm:w-[290px]"
+        className="relative h-[48px] w-[268px] cursor-pointer overflow-hidden rounded-2xl border border-white/60 bg-[#0b1f33]/35 p-1.5 shadow-[inset_0_2px_10px_rgba(11,31,51,0.35)] backdrop-blur-md sm:w-[300px]"
       >
         <div
-          className="pointer-events-none absolute inset-y-1.5 left-1.5 rounded-full bg-gradient-to-r from-sky-400/45 to-cyan-300/60"
+          className="pointer-events-none absolute inset-y-1.5 left-1.5 rounded-xl bg-gradient-to-r from-sky-300/60 via-cyan-200/70 to-white/80 transition-[width] duration-75"
           style={{ width: `calc(${value} * (100% - 12px) + 12px)` }}
         />
         <div className="relative h-9 w-full">
@@ -530,8 +635,8 @@ function HorizontalSlider({
             aria-valuemax={100}
             tabIndex={0}
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'ArrowRight') { onChange(1); onComplete() } }}
-            style={{ left: `calc(${value} * (100% - 54px))` }}
-            className="absolute top-0 grid h-9 w-[54px] place-items-center rounded-full bg-white text-[#0b1f33] shadow-[0_6px_16px_rgba(11,31,51,0.28)]"
+            style={{ left: `calc(${value} * (100% - 56px))` }}
+            className="absolute top-0 grid h-9 w-[56px] place-items-center rounded-xl bg-white text-[#0b1f33] shadow-[0_6px_18px_rgba(11,31,51,0.35)]"
           >
             <ChevronRight className="size-4" />
           </div>
@@ -541,28 +646,38 @@ function HorizontalSlider({
   )
 }
 
-/** 1:1 Pointer-tracked Vertical Spring Slider (Stage 2 下拉弹出 ↓) */
+/**
+ * 1:1 Pointer-tracked Vertical Coiled-Spring Slider matching reference video 00:05-00:07!
+ * The metallic spring coils physically compress downward as you pull!
+ */
 function VerticalSpringSlider({
   label,
   value,
   onChange,
+  onTick,
   onComplete,
 }: {
   label: string
   value: number
   onChange: (v: number) => void
+  onTick?: (v: number) => void
   onComplete: () => void
 }) {
   const trackRef = useRef<HTMLDivElement>(null)
   const dragging = useRef(false)
   const completed = useRef(false)
+  const lastTick = useRef(0)
 
   const updateFromClientY = (clientY: number) => {
     const el = trackRef.current
     if (!el || completed.current) return
     const rect = el.getBoundingClientRect()
-    const thumbH = 40
+    const thumbH = 42
     const ratio = Math.max(0, Math.min(1, (clientY - rect.top - thumbH / 2) / (rect.height - thumbH)))
+    if (Math.abs(ratio - lastTick.current) >= 0.08) {
+      lastTick.current = ratio
+      onTick?.(ratio)
+    }
     onChange(ratio)
     if (ratio >= 0.85) {
       completed.current = true
@@ -572,15 +687,29 @@ function VerticalSpringSlider({
     }
   }
 
+  // Dynamic spring compression geometry underneath thumb
+  const thumbTravel = value * 62
+  const springTop = 44 + thumbTravel
+  const springBottom = 112
+  const springH = Math.max(10, springBottom - springTop)
+  const coils = 6
+  const pts: string[] = []
+  for (let i = 0; i <= coils * 2; i++) {
+    const y = springTop + (i / (coils * 2)) * springH
+    const x = i % 2 === 0 ? 7 : 31
+    pts.push(`${i === 0 ? 'M' : 'L'}${x} ${y.toFixed(1)}`)
+  }
+
   return (
     <div className="flex flex-col items-center gap-2">
-      <span className="text-[12.5px] font-semibold tracking-wide text-ink">{label}</span>
+      <span className="text-[12.5px] font-semibold tracking-wider text-ink">{label}</span>
       <div
         ref={trackRef}
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId)
           dragging.current = true
           completed.current = false
+          lastTick.current = 0
           updateFromClientY(e.clientY)
         }}
         onPointerMove={(e) => { if (dragging.current) updateFromClientY(e.clientY) }}
@@ -594,12 +723,13 @@ function VerticalSpringSlider({
           dragging.current = false
         }}
         style={{ touchAction: 'none' }}
-        className="glass-soft relative flex h-[112px] w-[54px] cursor-pointer flex-col items-center overflow-hidden rounded-2xl p-1.5 shadow-inner"
+        className="relative flex h-[120px] w-[54px] cursor-pointer flex-col items-center overflow-hidden rounded-2xl border border-white/60 bg-[#0b1f33]/38 p-1.5 shadow-[inset_0_2px_10px_rgba(11,31,51,0.4)] backdrop-blur-md"
       >
-        {/* Coiled spring visual underneath thumb */}
-        <svg viewBox="0 0 36 80" className="pointer-events-none absolute inset-x-2 bottom-2 top-8 opacity-45" aria-hidden>
-          <path d="M4 6 L32 16 L4 26 L32 36 L4 46 L32 56 L4 66" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+        {/* Dynamically compressing metallic coil spring */}
+        <svg viewBox="0 0 38 118" className="pointer-events-none absolute inset-0 h-full w-full text-sky-100/85" aria-hidden>
+          <path d={pts.join(' ')} fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
+
         <div
           role="slider"
           aria-label={label}
@@ -608,8 +738,8 @@ function VerticalSpringSlider({
           aria-valuemax={100}
           tabIndex={0}
           onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'ArrowDown') { onChange(1); onComplete() } }}
-          style={{ transform: `translateY(${value * 60}px)` }}
-          className="relative z-10 grid h-10 w-10 place-items-center rounded-xl bg-white text-[#0b1f33] shadow-[0_6px_16px_rgba(11,31,51,0.3)]"
+          style={{ transform: `translateY(${thumbTravel}px)` }}
+          className="relative z-10 grid h-[42px] w-[42px] place-items-center rounded-xl bg-white text-[#0b1f33] shadow-[0_6px_18px_rgba(11,31,51,0.35)]"
         >
           <ArrowDown className="size-4" />
         </div>
