@@ -28,7 +28,10 @@ type Props = {
   portraitImg: HTMLImageElement | null
 }
 
-/** Custom WebGL GLSL Lenticular (光栅栏) + Holographic Foil (闪卡) Shader for the 2D Game-Art Card Front */
+/**
+ * Smooth Optical Light-and-Shadow (光影) + Lenticular (光栅栏) WebGL Shader for Stage 3 3D Flip.
+ * ZERO pixel-dot noise: pure silky Gaussian spotlight glare + liquid holographic prism sheen!
+ */
 function createLenticularCardMaterial(map: THREE.Texture) {
   return new THREE.ShaderMaterial({
     uniforms: {
@@ -51,61 +54,39 @@ function createLenticularCardMaterial(map: THREE.Texture) {
       uniform float uTier;
       varying vec2 vUv;
 
-      float hash(vec2 p) {
-        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
-      }
-
       vec3 rainbow(float t) {
         return 0.52 + 0.48 * cos(6.28318 * (t + vec3(0.0, 0.33, 0.67)));
       }
 
       void main() {
-        // Subtle lenticular optical UV parallax refraction on high tiers (S/SSR/SP)
-        float gratingFreq = 160.0 + uTier * 22.0;
-        float lensWave = sin(vUv.x * gratingFreq + uTilt.x * 16.0);
-        vec2 uvSample = vUv;
-        if (uTier >= 4.0) {
-          uvSample.x += lensWave * 0.0014 * (uTier - 3.0) * (0.35 + abs(uTilt.x));
-        }
-
-        vec4 base = texture2D(uMap, clamp(uvSample, 0.001, 0.999));
+        vec4 base = texture2D(uMap, vUv);
         vec3 col = base.rgb;
 
-        // 1. Diagonal Sweeping Specular Foil Glare (all tiers, scales smoothly from N pearl sheen -> SP supernova)
-        float diag = (vUv.x * 0.78 + vUv.y * 0.55) - (uTilt.x * 0.55 + uTilt.y * 0.3 + sin(uTime * 0.75) * 0.14);
-        float glare = exp(-pow(fract(diag + 0.5) - 0.5, 2.0) * 58.0);
-        col += vec3(1.0, 0.99, 0.96) * glare * (0.14 + uTier * 0.048);
+        // 1. Broad Smooth Studio Radial Spotlight (光影)
+        vec2 spotCenter = vec2(0.5 + uTilt.x * 0.38, 0.5 - uTilt.y * 0.34);
+        float dSpot = distance(vUv, spotCenter);
+        float spotlight = exp(-dSpot * dSpot * 5.2);
+        col += vec3(1.0, 0.99, 0.96) * spotlight * (0.14 + uTier * 0.032);
 
-        // 2. True Lenticular Optical Grating (光栅栏) Ribbed Diffraction
-        float gratingMask = 0.5 + 0.5 * lensWave;
-        float holoPhase = vUv.x * 1.6 + vUv.y * 0.9 + uTilt.x * 1.45 + uTilt.y * 0.65 + uTime * 0.12;
-        vec3 prismCol = rainbow(holoPhase);
+        // 2. Silky Diagonal Liquid Specular Light Ribbon (扫光光影)
+        float waveCoord = (vUv.x * 0.72 + vUv.y * 0.52) - (uTilt.x * 0.52 + uTilt.y * 0.28 + sin(uTime * 0.7) * 0.14);
+        float silkWave = pow(0.5 + 0.5 * cos(waveCoord * 6.28318), 7.0);
+        vec3 prism = rainbow(vUv.x * 1.15 + vUv.y * 0.65 + uTilt.x * 1.2 + uTime * 0.08);
+        vec3 sheenCol = uTier >= 5.0 ? mix(vec3(1.0, 0.9, 0.55), prism, 0.55) : mix(vec3(0.95, 0.98, 1.0), prism, clamp((uTier - 1.0) * 0.22, 0.0, 0.85));
+        col += sheenCol * silkWave * (0.14 + uTier * 0.045);
 
+        // 3. Ultra-Fine Optical Lenticular Grating (光栅栏) modulated smoothly inside the light cone (zero harsh noise!)
         if (uTier >= 2.0) {
-          float lentStrength = (uTier - 1.0) * 0.052;
-          // Border & metallic highlights catch even stronger lenticular shimmer
-          float edgeBoost = smoothstep(0.36, 0.5, max(abs(vUv.x - 0.5), abs(vUv.y - 0.5)));
-          col += prismCol * gratingMask * lentStrength * (0.65 + edgeBoost * 1.65);
+          float grating = 0.5 + 0.5 * sin(vUv.x * 210.0 + uTilt.x * 14.0);
+          float edgeMask = smoothstep(0.32, 0.5, max(abs(vUv.x - 0.5), abs(vUv.y - 0.5)));
+          float lightEnvelope = 0.35 + spotlight * 0.85 + silkWave * 0.6;
+          col += prism * grating * lightEnvelope * (uTier - 1.0) * 0.028 * (0.7 + edgeMask * 1.2);
         }
 
-        // 3. Sparkle Micro-Glitter Flakes (SR / S / SSR / SP)
-        if (uTier >= 3.0) {
-          vec2 grid = floor(vUv * vec2(78.0, 112.0));
-          float rnd = hash(grid);
-          float twinkle = pow(max(0.0, sin(rnd * 42.0 + uTilt.x * 18.0 + uTilt.y * 12.0 + uTime * 2.2)), 14.0);
-          float density = step(0.955 - (uTier - 3.0) * 0.015, rnd);
-          vec3 sparkCol = uTier >= 5.0 ? mix(vec3(1.0, 0.92, 0.55), prismCol, 0.45) : vec3(0.92, 0.97, 1.0);
-          col += sparkCol * twinkle * density * (0.45 + (uTier - 2.0) * 0.14);
-        }
-
-        // 4. SP Supreme Dual-Axis Diamond Starburst Foil (Exclusive 30 SP Legends!)
+        // 4. SP Supreme Soft Golden Rim Radiance
         if (uTier >= 6.0) {
-          float crossWave = (0.5 + 0.5 * sin(vUv.y * 180.0 - uTilt.y * 14.0)) * gratingMask;
-          vec3 spDiamond = rainbow(holoPhase * 1.4 - vUv.y * 0.8);
-          col += spDiamond * crossWave * 0.14;
-          // Golden rim radiance
-          float vignette = smoothstep(0.42, 0.5, max(abs(vUv.x - 0.5), abs(vUv.y - 0.5)));
-          col += vec3(1.0, 0.85, 0.35) * vignette * (0.28 + 0.16 * sin(uTime * 2.5));
+          float rim = smoothstep(0.41, 0.5, max(abs(vUv.x - 0.5), abs(vUv.y - 0.5)));
+          col += mix(vec3(1.0, 0.86, 0.38), prism, 0.35) * rim * (0.28 + 0.12 * sin(uTime * 2.2));
         }
 
         gl_FragColor = vec4(col, 1.0);
@@ -234,17 +215,31 @@ export function BlindBox3DStage(props: Props) {
     const LID_H = 0.64
     const SEAM_Y = BODY_H / 2 - 0.14
 
-    // True chamfered RoundedBoxGeometry (1:1 silky rounded edges like reference video!)
     const bodyGeo = new RoundedBoxGeometry(BW, BODY_H, BD, 5, 0.1)
     const lidGeo = new RoundedBoxGeometry(BW + 0.03, LID_H, BD + 0.03, 5, 0.09)
     const bodyMats: THREE.MeshPhysicalMaterial[] = []
     const lidMats: THREE.MeshPhysicalMaterial[] = []
 
+    // Multi-face crisp decal planes flush on the RoundedBox so Front/Side/Top each show bespoke luxury embossing!
     const bodyMesh = new THREE.Mesh(bodyGeo)
     bodyMesh.position.y = SEAM_Y - BODY_H / 2
     bodyMesh.castShadow = true
     bodyMesh.receiveShadow = true
     boxGroup.add(bodyMesh)
+
+    const frontFacePlane = new THREE.Mesh(new THREE.PlaneGeometry(BW - 0.14, BODY_H - 0.14))
+    frontFacePlane.position.set(0, SEAM_Y - BODY_H / 2, BD / 2 + 0.004)
+    boxGroup.add(frontFacePlane)
+
+    const rightFacePlane = new THREE.Mesh(new THREE.PlaneGeometry(BD - 0.14, BODY_H - 0.14))
+    rightFacePlane.position.set(BW / 2 + 0.004, SEAM_Y - BODY_H / 2, 0)
+    rightFacePlane.rotation.y = Math.PI / 2
+    boxGroup.add(rightFacePlane)
+
+    const leftFacePlane = new THREE.Mesh(new THREE.PlaneGeometry(BD - 0.14, BODY_H - 0.14))
+    leftFacePlane.position.set(-BW / 2 - 0.004, SEAM_Y - BODY_H / 2, 0)
+    leftFacePlane.rotation.y = -Math.PI / 2
+    boxGroup.add(leftFacePlane)
 
     const lidGroup = new THREE.Group()
     lidGroup.position.y = SEAM_Y + LID_H / 2 + 0.01
@@ -254,6 +249,15 @@ export function BlindBox3DStage(props: Props) {
     lidMesh.castShadow = true
     lidMesh.receiveShadow = true
     lidGroup.add(lidMesh)
+
+    const lidFrontPlane = new THREE.Mesh(new THREE.PlaneGeometry(BW - 0.12, LID_H - 0.12))
+    lidFrontPlane.position.set(0, 0, (BD + 0.03) / 2 + 0.004)
+    lidGroup.add(lidFrontPlane)
+
+    const lidTopPlane = new THREE.Mesh(new THREE.PlaneGeometry(BW - 0.14, BD - 0.14))
+    lidTopPlane.position.set(0, LID_H / 2 + 0.004, 0)
+    lidTopPlane.rotation.x = -Math.PI / 2
+    lidGroup.add(lidTopPlane)
 
     const seamMat = new THREE.MeshStandardMaterial({
       color: 0xe0f2fe,
@@ -415,26 +419,38 @@ export function BlindBox3DStage(props: Props) {
       lidMats.length = 0
 
       const tex = createCrystalBoxTextures(packName, packBadge, accent)
-      const makeGlassMat = (map: THREE.Texture | null, color = 0xffffff, opacity = 0.94) =>
+      const shellHex = accent === '#4c1d95' ? 0x1e1538 : accent === '#115e59' ? 0x113032 : 0x122645
+      const shellMat = new THREE.MeshPhysicalMaterial({
+        color: shellHex,
+        roughness: 0.22,
+        metalness: 0.22,
+        clearcoat: 1,
+        clearcoatRoughness: 0.1,
+      })
+      const makeFaceMat = (map: THREE.Texture) =>
         new THREE.MeshPhysicalMaterial({
           map,
-          color,
-          transparent: true,
-          opacity,
-          roughness: 0.13,
-          metalness: 0.14,
-          clearcoat: 1,
-          clearcoatRoughness: 0.07,
+          roughness: 0.2,
+          metalness: 0.18,
+          clearcoat: 0.9,
+          clearcoatRoughness: 0.12,
         })
 
-      // RoundedBoxGeometry maps 1 single material cleanly or 6 face groups; use textured front+sides via single unified or group
-      // Note: RoundedBoxGeometry has 1 material group, so wrap front/side decals seamlessly on a crisp inner face layer!
-      const shellMat = makeGlassMat(tex.front, 0xffffff, 0.94)
-      const lidShellMat = makeGlassMat(tex.lidTop, 0xffffff, 0.95)
-      bodyMats.push(shellMat)
-      lidMats.push(lidShellMat)
+      const frontM = makeFaceMat(tex.front)
+      const sideM = makeFaceMat(tex.side)
+      const lidFrontM = makeFaceMat(tex.lidFront)
+      const lidTopM = makeFaceMat(tex.lidTop)
+
+      bodyMats.push(shellMat, frontM, sideM)
+      lidMats.push(lidFrontM, lidTopM)
+
       bodyMesh.material = shellMat
-      lidMesh.material = lidShellMat
+      lidMesh.material = shellMat
+      frontFacePlane.material = frontM
+      rightFacePlane.material = sideM
+      leftFacePlane.material = sideM
+      lidFrontPlane.material = lidFrontM
+      lidTopPlane.material = lidTopM
     }
     rebuildPack()
 
@@ -538,7 +554,7 @@ export function BlindBox3DStage(props: Props) {
             model.scale.setScalar(scale)
             const scaledBox = new THREE.Box3().setFromObject(model)
             const center = scaledBox.getCenter(new THREE.Vector3())
-            model.position.set(-center.x - 0.02, -0.42 - scaledBox.min.y, -center.z + 0.06)
+            model.position.set(-center.x - 0.01, -0.29 - scaledBox.min.y, -center.z + 0.04)
             model.traverse((c) => {
               if ((c as THREE.Mesh).isMesh) {
                 c.castShadow = true

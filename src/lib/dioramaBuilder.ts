@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { RARITY_META, SP_FIGURES, type Figure } from '../data/figures'
+import { drawPixelGamePortrait } from './pixelPortrait'
 
-/** Deterministic PRNG per figure so all 500 figures have distinct, repeatable artwork & diorama variations */
 function mulberry32(seed: number) {
   let a = seed >>> 0
   return () => {
@@ -23,7 +23,11 @@ function roundRectPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: n
   ctx.closePath()
 }
 
-/** Generate high-res CanvasTextures for the redesigned 3D Rounded Sea-Crystal Blind-Box */
+/**
+ * Redesigned High-Taste Luxury Collector Blind-Box Textures (Rimowa / Apple / Gallery Atelier aesthetic):
+ * Deep frosted satin obsidian-navy / smoked-amethyst / celadon-slate with fine vertical optical glass flutes,
+ * razor-thin metallic foil borders, and minimalist embossed editorial typography.
+ */
 export function createCrystalBoxTextures(packName: string, packBadge: string, accent: string) {
   const mk = (w: number, h: number) => {
     const c = document.createElement('canvas')
@@ -32,153 +36,184 @@ export function createCrystalBoxTextures(packName: string, packBadge: string, ac
     return { c, ctx: c.getContext('2d')! }
   }
 
-  // 1. Front Body Texture
-  const front = mk(512, 420)
+  // Determine luxury foil trim tone per pack
+  const isGoldTrim = accent === '#115e59'
+  const foilColor = isGoldTrim ? '#f3d69b' : '#e2ecff'
+  const darkBase = accent === '#4c1d95' ? '#161126' : accent === '#115e59' ? '#0e2426' : '#0d1b33'
+  const midTone = accent === '#4c1d95' ? '#2e1d52' : accent === '#115e59' ? '#174242' : '#18345c'
+
+  const drawFlutedLuxuryBase = (ctx: CanvasRenderingContext2D, w: number, h: number) => {
+    const g = ctx.createLinearGradient(0, 0, w, h)
+    g.addColorStop(0, midTone)
+    g.addColorStop(0.45, darkBase)
+    g.addColorStop(1, '#080e1a')
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, w, h)
+
+    // Subtle Rimowa-inspired architectural fluted satin ribs
+    for (let x = 0; x < w; x += 14) {
+      const rib = ctx.createLinearGradient(x, 0, x + 14, 0)
+      rib.addColorStop(0, 'rgba(255,255,255,0.035)')
+      rib.addColorStop(0.5, 'rgba(255,255,255,0)')
+      rib.addColorStop(1, 'rgba(0,0,0,0.08)')
+      ctx.fillStyle = rib
+      ctx.fillRect(x, 0, 14, h)
+    }
+
+    // Soft studio silk diagonal highlight
+    const sheen = ctx.createLinearGradient(0, 0, w * 0.85, h * 0.85)
+    sheen.addColorStop(0, 'rgba(255,255,255,0.18)')
+    sheen.addColorStop(0.35, 'rgba(255,255,255,0.03)')
+    sheen.addColorStop(0.7, 'rgba(255,255,255,0)')
+    sheen.addColorStop(1, 'rgba(186,230,253,0.09)')
+    ctx.fillStyle = sheen
+    ctx.fillRect(0, 0, w, h)
+  }
+
+  // 1. Front Luxury Face
+  const front = mk(640, 520)
   {
     const { ctx } = front
-    const g = ctx.createLinearGradient(0, 0, 512, 420)
-    g.addColorStop(0, '#0ea5e9')
-    g.addColorStop(0.5, accent)
-    g.addColorStop(1, '#0c4a6e')
-    ctx.fillStyle = g
-    ctx.fillRect(0, 0, 512, 420)
+    drawFlutedLuxuryBase(ctx, 640, 520)
 
-    const streak = ctx.createLinearGradient(0, 0, 320, 420)
-    streak.addColorStop(0, 'rgba(255,255,255,0.34)')
-    streak.addColorStop(0.45, 'rgba(255,255,255,0.06)')
-    streak.addColorStop(1, 'rgba(186,230,253,0.16)')
-    ctx.fillStyle = streak
-    ctx.fillRect(0, 0, 512, 420)
-
-    ctx.strokeStyle = 'rgba(255,255,255,0.52)'
-    ctx.lineWidth = 3.5
-    roundRectPath(ctx, 18, 18, 476, 384, 22)
+    // Razor-thin metallic inner frame + corner registration ticks
+    ctx.strokeStyle = `${foilColor}66`
+    ctx.lineWidth = 2
+    roundRectPath(ctx, 26, 26, 588, 468, 22)
     ctx.stroke()
 
-    ctx.fillStyle = 'rgba(255,255,255,0.9)'
-    ctx.font = '600 17px system-ui, -apple-system, sans-serif'
-    ctx.fillText('COGREL · 500', 38, 54)
+    ctx.strokeStyle = `${foilColor}cc`
+    ctx.lineWidth = 2
+    const ticks = [[44, 44], [596, 44], [44, 476], [596, 476]]
+    for (const [tx, ty] of ticks) {
+      ctx.beginPath()
+      ctx.moveTo(tx - 8, ty); ctx.lineTo(tx + 8, ty)
+      ctx.moveTo(tx, ty - 8); ctx.lineTo(tx, ty + 8)
+      ctx.stroke()
+    }
 
-    roundRectPath(ctx, 362, 28, 112, 34, 17)
-    ctx.fillStyle = 'rgba(255,255,255,0.22)'
-    ctx.fill()
-    ctx.fillStyle = '#ffffff'
-    ctx.font = '600 15px system-ui, -apple-system, sans-serif'
-    ctx.textAlign = 'center'
-    ctx.fillText(packBadge, 418, 50)
+    // Top minimal header
+    ctx.fillStyle = `${foilColor}cc`
+    ctx.font = '600 16px system-ui, -apple-system, sans-serif'
+    ctx.textAlign = 'left'
+    ctx.fillText('COGREL ATELIER · VOL.01', 56, 72)
 
+    ctx.textAlign = 'right'
+    ctx.fillStyle = foilColor
+    ctx.font = '600 15px system-ui, sans-serif'
+    ctx.fillText(packBadge, 584, 72)
+
+    // Center sculptural monogram & refined editorial serif brand
     ctx.save()
-    ctx.translate(256, 202)
-    ctx.rotate(-0.04)
-    ctx.fillStyle = 'rgba(255,255,255,0.14)'
-    roundRectPath(ctx, -156, -68, 312, 130, 28)
+    ctx.translate(320, 248)
+    // Subtle translucent ring crest
+    ctx.beginPath()
+    ctx.arc(0, -18, 92, 0, Math.PI * 2)
+    ctx.strokeStyle = `${foilColor}38`
+    ctx.lineWidth = 1.5
+    ctx.stroke()
+    ctx.beginPath()
+    ctx.arc(0, -18, 76, 0, Math.PI * 2)
+    ctx.strokeStyle = `${foilColor}22`
+    ctx.lineWidth = 1
+    ctx.stroke()
+
+    ctx.textAlign = 'center'
+    ctx.fillStyle = '#ffffff'
+    ctx.shadowColor = 'rgba(0,0,0,0.45)'
+    ctx.shadowBlur = 20
+    ctx.font = '700 68px Georgia, "Times New Roman", serif'
+    ctx.fillText('Cogrel', 0, 2)
+    ctx.shadowBlur = 0
+
+    ctx.fillStyle = foilColor
+    ctx.font = '500 20px system-ui, -apple-system, sans-serif'
+    ctx.fillText(packName, 0, 44)
+
+    ctx.fillStyle = 'rgba(226,232,240,0.58)'
+    ctx.font = '600 13px monospace'
+    ctx.fillText('COLLECTOR EDITION · 500 WORLD LEGENDS', 0, 74)
+    ctx.restore()
+
+    // Bottom specs hairline
+    ctx.strokeStyle = `${foilColor}33`
+    ctx.beginPath()
+    ctx.moveTo(56, 434); ctx.lineTo(584, 434)
+    ctx.stroke()
+
+    ctx.textAlign = 'left'
+    ctx.fillStyle = 'rgba(226,232,240,0.72)'
+    ctx.font = '600 13.5px monospace'
+    ctx.fillText('N · R · SR · S · SSR · SP', 56, 464)
+    ctx.textAlign = 'right'
+    ctx.fillStyle = foilColor
+    ctx.fillText('1 FIGURE + 1 HOLO CARD', 584, 464)
+  }
+
+  // 2. Side Face (minimalist luxury seal)
+  const side = mk(480, 520)
+  {
+    const { ctx } = side
+    drawFlutedLuxuryBase(ctx, 480, 520)
+    ctx.strokeStyle = `${foilColor}44`
+    ctx.lineWidth = 2
+    roundRectPath(ctx, 24, 24, 432, 472, 20)
+    ctx.stroke()
+
+    ctx.textAlign = 'center'
+    ctx.fillStyle = `${foilColor}aa`
+    ctx.font = '600 14px monospace'
+    ctx.fillText('EDITION NO. 001 — 500', 240, 70)
+
+    ctx.beginPath()
+    ctx.arc(240, 256, 62, 0, Math.PI * 2)
+    ctx.strokeStyle = `${foilColor}77`
+    ctx.lineWidth = 2
+    ctx.stroke()
+    ctx.fillStyle = '#ffffff'
+    ctx.font = '700 52px Georgia, serif'
+    ctx.fillText('C', 240, 274)
+
+    ctx.fillStyle = 'rgba(226,232,240,0.62)'
+    ctx.font = '600 13px monospace'
+    ctx.fillText('LIMITED 30 SP LEGENDS', 240, 464)
+  }
+
+  // 3. Lid Front Face
+  const lidFront = mk(640, 180)
+  {
+    const { ctx } = lidFront
+    drawFlutedLuxuryBase(ctx, 640, 180)
+    ctx.fillStyle = 'rgba(255,255,255,0.06)'
+    ctx.fillRect(0, 0, 640, 36)
+    ctx.textAlign = 'center'
+    ctx.fillStyle = foilColor
+    ctx.font = '600 20px system-ui, sans-serif'
+    ctx.fillText('F I G U R E   ·   B O X', 320, 102)
+  }
+
+  // 4. Lid Top Embossed Monogram Face
+  const lidTop = mk(640, 520)
+  {
+    const { ctx } = lidTop
+    drawFlutedLuxuryBase(ctx, 640, 520)
+    ctx.strokeStyle = `${foilColor}66`
+    ctx.lineWidth = 2.5
+    roundRectPath(ctx, 28, 28, 584, 464, 28)
+    ctx.stroke()
+
+    ctx.beginPath()
+    ctx.arc(320, 260, 82, 0, Math.PI * 2)
+    ctx.fillStyle = 'rgba(255,255,255,0.06)'
     ctx.fill()
-    ctx.strokeStyle = 'rgba(255,255,255,0.45)'
+    ctx.strokeStyle = foilColor
     ctx.lineWidth = 2.5
     ctx.stroke()
 
+    ctx.textAlign = 'center'
     ctx.fillStyle = '#ffffff'
-    ctx.shadowColor = 'rgba(7, 25, 48, 0.35)'
-    ctx.shadowBlur = 18
-    ctx.font = '800 66px Georgia, serif'
-    ctx.fillText('Cogrel', 0, 12)
-    ctx.shadowBlur = 0
-    ctx.fillStyle = 'rgba(224,242,254,0.95)'
-    ctx.font = '600 21px system-ui, -apple-system, sans-serif'
-    ctx.fillText(packName, 0, 48)
-    ctx.restore()
-
-    ctx.textAlign = 'left'
-    ctx.fillStyle = 'rgba(255,255,255,0.82)'
-    ctx.font = '600 14px system-ui, -apple-system, sans-serif'
-    ctx.fillText('N / R / SR / S / SSR / SP', 38, 382)
-    ctx.textAlign = 'right'
-    ctx.fillText('LIQUID GLASS', 474, 382)
-  }
-
-  // 2. Side Body Texture
-  const side = mk(384, 420)
-  {
-    const { ctx } = side
-    const g = ctx.createLinearGradient(0, 0, 384, 420)
-    g.addColorStop(0, '#0284c7')
-    g.addColorStop(0.55, accent)
-    g.addColorStop(1, '#082f49')
-    ctx.fillStyle = g
-    ctx.fillRect(0, 0, 384, 420)
-
-    ctx.strokeStyle = 'rgba(255,255,255,0.4)'
-    ctx.lineWidth = 3
-    roundRectPath(ctx, 18, 18, 348, 384, 20)
-    ctx.stroke()
-
-    ctx.textAlign = 'center'
-    ctx.fillStyle = 'rgba(255,255,255,0.78)'
-    ctx.font = '700 14px system-ui, sans-serif'
-    ctx.fillText('COGREL COLLECTOR SERIES', 192, 56)
-
-    ctx.beginPath()
-    ctx.arc(192, 206, 62, 0, Math.PI * 2)
-    ctx.fillStyle = 'rgba(255,255,255,0.16)'
-    ctx.fill()
-    ctx.strokeStyle = 'rgba(255,255,255,0.6)'
-    ctx.lineWidth = 3
-    ctx.stroke()
-    ctx.fillStyle = '#ffffff'
-    ctx.font = '800 56px Georgia, serif'
-    ctx.fillText('C', 192, 226)
-
-    ctx.fillStyle = 'rgba(255,255,255,0.74)'
-    ctx.font = '600 14px monospace'
-    ctx.fillText('30 SP · 500 LEGENDS', 192, 378)
-  }
-
-  // 3. Lid Front Texture
-  const lidFront = mk(512, 160)
-  {
-    const { ctx } = lidFront
-    const g = ctx.createLinearGradient(0, 0, 512, 160)
-    g.addColorStop(0, '#38bdf8')
-    g.addColorStop(0.5, accent)
-    g.addColorStop(1, '#0369a1')
-    ctx.fillStyle = g
-    ctx.fillRect(0, 0, 512, 160)
-    ctx.fillStyle = 'rgba(255,255,255,0.18)'
-    ctx.fillRect(0, 0, 512, 42)
-    ctx.textAlign = 'center'
-    ctx.fillStyle = 'rgba(255,255,255,0.92)'
-    ctx.font = '700 21px system-ui, sans-serif'
-    ctx.fillText('F I G U R E  ·  B O X', 256, 94)
-  }
-
-  // 4. Lid Top Texture
-  const lidTop = mk(512, 420)
-  {
-    const { ctx } = lidTop
-    const g = ctx.createLinearGradient(0, 0, 512, 420)
-    g.addColorStop(0, '#e0f2fe')
-    g.addColorStop(0.5, '#7dd3fc')
-    g.addColorStop(1, accent)
-    ctx.fillStyle = g
-    ctx.fillRect(0, 0, 512, 420)
-
-    ctx.strokeStyle = 'rgba(255,255,255,0.75)'
-    ctx.lineWidth = 4
-    roundRectPath(ctx, 24, 24, 464, 372, 26)
-    ctx.stroke()
-
-    ctx.beginPath()
-    ctx.arc(256, 210, 74, 0, Math.PI * 2)
-    ctx.fillStyle = 'rgba(255,255,255,0.48)'
-    ctx.fill()
-    ctx.strokeStyle = 'rgba(255,255,255,0.92)'
-    ctx.lineWidth = 4
-    ctx.stroke()
-
-    ctx.textAlign = 'center'
-    ctx.fillStyle = '#0369a1'
-    ctx.font = '800 66px Georgia, serif'
-    ctx.fillText('C', 256, 232)
+    ctx.font = '700 72px Georgia, serif'
+    ctx.fillText('C', 320, 284)
   }
 
   const toTex = (c: HTMLCanvasElement) => {
@@ -195,7 +230,7 @@ export function createCrystalBoxTextures(packName: string, packBadge: string, ac
   }
 }
 
-/** Card Back Texture (deep sapphire geometric filigree matching reference video 00:08) */
+/** Card Back Texture (matching 00:08 refined midnight sapphire geometric guilloché) */
 export function createCardBackTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas')
   c.width = 768
@@ -203,46 +238,46 @@ export function createCardBackTexture(): THREE.CanvasTexture {
   const ctx = c.getContext('2d')!
 
   const bg = ctx.createLinearGradient(0, 0, 768, 1080)
-  bg.addColorStop(0, '#0c214a')
-  bg.addColorStop(0.5, '#173775')
-  bg.addColorStop(1, '#071430')
+  bg.addColorStop(0, '#0d1f44')
+  bg.addColorStop(0.5, '#152e63')
+  bg.addColorStop(1, '#08132b')
   ctx.fillStyle = bg
   ctx.fillRect(0, 0, 768, 1080)
 
-  ctx.strokeStyle = 'rgba(186,230,253,0.48)'
-  ctx.lineWidth = 4
-  roundRectPath(ctx, 32, 32, 704, 1016, 36)
+  ctx.strokeStyle = 'rgba(203,225,255,0.42)'
+  ctx.lineWidth = 3
+  roundRectPath(ctx, 30, 30, 708, 1020, 34)
   ctx.stroke()
-  ctx.strokeStyle = 'rgba(255,255,255,0.22)'
-  ctx.lineWidth = 2
-  roundRectPath(ctx, 50, 50, 668, 980, 26)
+  ctx.strokeStyle = 'rgba(255,255,255,0.16)'
+  ctx.lineWidth = 1.5
+  roundRectPath(ctx, 46, 46, 676, 988, 24)
   ctx.stroke()
 
   ctx.save()
   ctx.translate(384, 540)
-  ctx.strokeStyle = 'rgba(186,230,253,0.28)'
-  ctx.lineWidth = 2.2
+  ctx.strokeStyle = 'rgba(203,225,255,0.22)'
+  ctx.lineWidth = 2
   for (let i = 0; i < 24; i++) {
     ctx.rotate((Math.PI * 2) / 24)
     ctx.beginPath()
-    ctx.ellipse(0, 96, 54, 148, 0, 0, Math.PI * 2)
+    ctx.ellipse(0, 98, 52, 152, 0, 0, Math.PI * 2)
     ctx.stroke()
   }
   ctx.beginPath()
-  ctx.arc(0, 0, 128, 0, Math.PI * 2)
-  ctx.fillStyle = 'rgba(12, 33, 74, 0.85)'
+  ctx.arc(0, 0, 126, 0, Math.PI * 2)
+  ctx.fillStyle = 'rgba(13, 31, 68, 0.88)'
   ctx.fill()
-  ctx.strokeStyle = 'rgba(224,242,254,0.7)'
-  ctx.lineWidth = 3
+  ctx.strokeStyle = 'rgba(224,242,254,0.65)'
+  ctx.lineWidth = 2.5
   ctx.stroke()
 
   ctx.textAlign = 'center'
   ctx.fillStyle = '#ffffff'
-  ctx.font = '800 62px Georgia, serif'
+  ctx.font = '700 60px Georgia, serif'
   ctx.fillText('Cogrel', 0, 12)
-  ctx.fillStyle = '#93c5fd'
-  ctx.font = '600 20px system-ui, sans-serif'
-  ctx.fillText('FIGURE · BOX', 0, 48)
+  ctx.fillStyle = '#a5c8ff'
+  ctx.font = '600 18px system-ui, sans-serif'
+  ctx.fillText('FIGURE · BOX', 0, 46)
   ctx.restore()
 
   const tex = new THREE.CanvasTexture(c)
@@ -251,305 +286,9 @@ export function createCardBackTexture(): THREE.CanvasTexture {
   return tex
 }
 
-/** Helper: Draw domain-specific 2D Game Splash Art Scenic Background (Arknights / Genshin / Honkai inspired!) */
-function drawGameSplashBackdrop(ctx: CanvasRenderingContext2D, figure: Figure, w: number, h: number) {
-  const [c1, c2, c3] = figure.palette
-  const tier = RARITY_META[figure.rarity].tier
-  const rand = mulberry32(figure.id * 971)
-
-  // Rich atmospheric gradient tuned by rarity tier
-  const bg = ctx.createLinearGradient(0, 0, w, h)
-  if (figure.rarity === 'SP') {
-    bg.addColorStop(0, '#070a14')
-    bg.addColorStop(0.38, '#1a1228')
-    bg.addColorStop(0.72, '#2d1c0c')
-    bg.addColorStop(1, '#090d16')
-  } else if (figure.rarity === 'SSR') {
-    bg.addColorStop(0, '#1c1208')
-    bg.addColorStop(0.45, '#451a03')
-    bg.addColorStop(0.8, c1)
-    bg.addColorStop(1, '#0f172a')
-  } else if (figure.rarity === 'S') {
-    bg.addColorStop(0, '#1f0815')
-    bg.addColorStop(0.48, '#4c0519')
-    bg.addColorStop(1, '#0f172a')
-  } else if (figure.rarity === 'SR') {
-    bg.addColorStop(0, '#130b2e')
-    bg.addColorStop(0.5, '#2e1065')
-    bg.addColorStop(1, '#0c1e38')
-  } else if (figure.rarity === 'R') {
-    bg.addColorStop(0, '#08203e')
-    bg.addColorStop(0.52, '#0c4a6e')
-    bg.addColorStop(1, '#0f172a')
-  } else {
-    // Even N-tier gets a genuinely refined art-gallery gradient!
-    bg.addColorStop(0, '#162234')
-    bg.addColorStop(0.5, '#273c56')
-    bg.addColorStop(1, '#0f1b2b')
-  }
-  ctx.fillStyle = bg
-  ctx.fillRect(0, 0, w, h)
-
-  // Dramatic backlit aura behind character
-  const aura = ctx.createRadialGradient(w * 0.5, h * 0.36, 30, w * 0.5, h * 0.4, w * 0.62)
-  aura.addColorStop(0, figure.rarity === 'SP' ? 'rgba(253,224,71,0.52)' : figure.rarity === 'SSR' ? 'rgba(251,191,36,0.45)' : `${c2}66`)
-  aura.addColorStop(0.45, `${c1}44`)
-  aura.addColorStop(1, 'rgba(0,0,0,0)')
-  ctx.fillStyle = aura
-  ctx.fillRect(0, 0, w, h)
-
-  // Domain-specific 2D game splash motifs
-  ctx.save()
-  if (figure.category === 'cn_ancient') {
-    // Golden crescent moon + ink-wash mountains
-    ctx.beginPath()
-    ctx.arc(w * 0.72, h * 0.22, 92, 0, Math.PI * 2)
-    ctx.fillStyle = 'rgba(254, 240, 138, 0.28)'
-    ctx.fill()
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.35)'
-    ctx.beginPath()
-    ctx.moveTo(0, h * 0.68)
-    ctx.quadraticCurveTo(w * 0.28, h * 0.46, w * 0.54, h * 0.62)
-    ctx.quadraticCurveTo(w * 0.8, h * 0.44, w, h * 0.64)
-    ctx.lineTo(w, h)
-    ctx.lineTo(0, h)
-    ctx.fill()
-  } else if (figure.category === 'science' || figure.category === 'business_sport') {
-    // Precision orbital rings + telemetry vectors
-    ctx.strokeStyle = 'rgba(186,230,253,0.22)'
-    ctx.lineWidth = 2
-    for (let i = 0; i < 3; i++) {
-      ctx.beginPath()
-      ctx.ellipse(w * 0.5, h * 0.38, 170 + i * 75, 65 + i * 32, -0.35 + i * 0.22, 0, Math.PI * 2)
-      ctx.stroke()
-    }
-  } else if (figure.category === 'hiphop' || figure.category === 'music') {
-    // Dynamic diagonal soundwave / stage neon beams
-    for (let i = 0; i < 14; i++) {
-      const bx = 54 + i * 48
-      const bh = 90 + rand() * 260
-      ctx.fillStyle = i % 2 === 0 ? `${c2}22` : `${c3}20`
-      ctx.fillRect(bx, h * 0.58 - bh, 22, bh)
-    }
-  } else if (figure.category === 'football' || figure.category === 'basketball') {
-    // Dramatic stadium arena spotlight rays
-    for (let i = 0; i < 5; i++) {
-      ctx.beginPath()
-      ctx.moveTo(w * (0.1 + i * 0.2), 0)
-      ctx.lineTo(w * (0.35 + i * 0.14), h * 0.72)
-      ctx.lineTo(w * (0.18 + i * 0.14), h * 0.72)
-      ctx.closePath()
-      ctx.fillStyle = 'rgba(255,255,255,0.065)'
-      ctx.fill()
-    }
-  } else {
-    // Classical architectural diagonal rays & geometric frame diamond
-    ctx.strokeStyle = 'rgba(255,255,255,0.16)'
-    ctx.lineWidth = 2.5
-    ctx.translate(w * 0.5, h * 0.38)
-    ctx.rotate(Math.PI / 4)
-    ctx.strokeRect(-185, -185, 370, 370)
-    ctx.strokeRect(-155, -155, 310, 310)
-  }
-  ctx.restore()
-
-  // High-tier geometric magic circle / starburst aura behind character (SR / S / SSR / SP)
-  if (tier >= 3) {
-    ctx.save()
-    ctx.translate(w * 0.5, h * 0.37)
-    ctx.strokeStyle = figure.rarity === 'SP' ? 'rgba(251,191,36,0.52)' : figure.rarity === 'SSR' ? 'rgba(253,224,71,0.42)' : 'rgba(255,255,255,0.22)'
-    ctx.lineWidth = tier >= 5 ? 2.5 : 1.6
-    ctx.beginPath()
-    ctx.arc(0, 0, 235, 0, Math.PI * 2)
-    ctx.stroke()
-    ctx.setLineDash([12, 8])
-    ctx.beginPath()
-    ctx.arc(0, 0, 265, 0, Math.PI * 2)
-    ctx.stroke()
-    ctx.setLineDash([])
-    // Radiating light rays for SSR & SP
-    if (tier >= 5) {
-      const rays = figure.rarity === 'SP' ? 24 : 16
-      for (let i = 0; i < rays; i++) {
-        ctx.rotate((Math.PI * 2) / rays)
-        ctx.beginPath()
-        ctx.moveTo(0, -120)
-        ctx.lineTo(6, -340)
-        ctx.lineTo(-6, -340)
-        ctx.closePath()
-        ctx.fillStyle = figure.rarity === 'SP' ? 'rgba(254,240,138,0.12)' : 'rgba(251,191,36,0.09)'
-        ctx.fill()
-      }
-    }
-    ctx.restore()
-  }
-
-  // Floating light bokeh / star dust scaled by rarity
-  const sparkCount = 14 + tier * 10
-  for (let i = 0; i < sparkCount; i++) {
-    const sx = rand() * w
-    const sy = rand() * h * 0.85
-    const sr = 1.5 + rand() * (tier >= 5 ? 5.5 : 3.2)
-    ctx.beginPath()
-    ctx.arc(sx, sy, sr, 0, Math.PI * 2)
-    ctx.fillStyle = figure.rarity === 'SP' && i % 3 === 0 ? 'rgba(253,224,71,0.85)' : 'rgba(255,255,255,0.55)'
-    ctx.fill()
-  }
-}
-
 /**
- * Draw Stylized 2D Game Standing Illustration (立绘) Layer:
- * - If real portrait loaded: cel-enhanced game-art graded character cutout blended seamlessly into splash art with rim glow!
- * - If offline/no portrait: bespoke stylized 2D anime/editorial standing bust with sharp contour & dramatic rim light.
- */
-function drawCharacterTachie(
-  ctx: CanvasRenderingContext2D,
-  figure: Figure,
-  portraitImg: HTMLImageElement | null,
-  w: number,
-  h: number,
-) {
-  const [c1, c2, c3] = figure.palette
-  const tier = RARITY_META[figure.rarity].tier
-
-  // Full-bleed character standing frame (Arknights / Star Rail style tall portrait window)
-  const fx = 52
-  const fy = 62
-  const fw = w - 104
-  const fh = h - 300
-
-  ctx.save()
-  roundRectPath(ctx, fx, fy, fw, fh, 26)
-  ctx.clip()
-
-  if (portraitImg && portraitImg.naturalWidth > 40) {
-    // 1. Draw real portrait scaled generously into tall standing-art frame with cel-vibrant game color grading
-    const iw = portraitImg.naturalWidth
-    const ih = portraitImg.naturalHeight
-    const sc = Math.max(fw / iw, fh / ih)
-    const dw = iw * sc
-    const dh = ih * sc
-    const dx = fx + (fw - dw) / 2
-    const dy = fy + Math.min(0, (fh - dh) * 0.16)
-
-    ctx.save()
-    ctx.filter = tier >= 5
-      ? 'contrast(1.16) saturate(1.24) brightness(1.04)'
-      : 'contrast(1.12) saturate(1.18) brightness(1.02)'
-    ctx.drawImage(portraitImg, dx, dy, dw, dh)
-    ctx.restore()
-
-    // 2. 2D Game-Illustration Atmospheric Rim-Light & Color-Wash Integration (transforms raw photo -> cohesive splash card!)
-    ctx.save()
-    ctx.globalCompositeOperation = 'screen'
-    const rimL = ctx.createLinearGradient(fx, fy, fx + fw, fy + fh)
-    rimL.addColorStop(0, `${c2}55`)
-    rimL.addColorStop(0.45, 'rgba(0,0,0,0)')
-    rimL.addColorStop(1, figure.rarity === 'SP' ? 'rgba(251,191,36,0.48)' : `${c3}44`)
-    ctx.fillStyle = rimL
-    ctx.fillRect(fx, fy, fw, fh)
-    ctx.restore()
-
-    // 3. Soft halftone comic/game-illustration texture along lower fade
-    const fade = ctx.createLinearGradient(0, fy + fh * 0.56, 0, fy + fh)
-    fade.addColorStop(0, 'rgba(9,13,22,0)')
-    fade.addColorStop(0.62, 'rgba(9,13,22,0.55)')
-    fade.addColorStop(1, 'rgba(9,13,22,0.95)')
-    ctx.fillStyle = fade
-    ctx.fillRect(fx, fy + fh * 0.56, fw, fh * 0.44)
-  } else {
-    // Bespoke 2D Editorial Anime/Game Standing Art Fallback (sharp proportions, flowing cloak/collar, dramatic rim light)
-    const cx = fx + fw * 0.5
-    const baseY = fy + fh
-    // Flowing dramatic energy scarf/cape behind shoulders
-    ctx.fillStyle = c2
-    ctx.globalAlpha = 0.55
-    ctx.beginPath()
-    ctx.moveTo(cx - 180, baseY)
-    ctx.quadraticCurveTo(cx - 210, baseY - 260, cx - 75, baseY - 350)
-    ctx.lineTo(cx + 95, baseY - 340)
-    ctx.quadraticCurveTo(cx + 220, baseY - 220, cx + 195, baseY)
-    ctx.closePath()
-    ctx.fill()
-    ctx.globalAlpha = 1
-
-    // Sculpted anime/editorial shoulder & coat silhouette
-    const coatG = ctx.createLinearGradient(cx - 140, baseY - 380, cx + 140, baseY)
-    coatG.addColorStop(0, c1)
-    coatG.addColorStop(1, '#0f172a')
-    ctx.fillStyle = coatG
-    ctx.beginPath()
-    ctx.moveTo(cx - 165, baseY)
-    ctx.quadraticCurveTo(cx - 145, baseY - 280, cx - 52, baseY - 335)
-    ctx.lineTo(cx + 52, baseY - 335)
-    ctx.quadraticCurveTo(cx + 145, baseY - 280, cx + 165, baseY)
-    ctx.closePath()
-    ctx.fill()
-    ctx.strokeStyle = 'rgba(255,255,255,0.65)'
-    ctx.lineWidth = 3
-    ctx.stroke()
-
-    // Crisp collar V-trim
-    ctx.fillStyle = c3
-    ctx.beginPath()
-    ctx.moveTo(cx - 52, baseY - 335)
-    ctx.lineTo(cx, baseY - 210)
-    ctx.lineTo(cx + 52, baseY - 335)
-    ctx.closePath()
-    ctx.fill()
-
-    // Editorial sculpted neck & head with luminous rim highlight
-    ctx.fillStyle = '#e2e8f0'
-    ctx.fillRect(cx - 24, baseY - 385, 48, 60)
-    ctx.beginPath()
-    ctx.ellipse(cx, baseY - 448, 72, 86, 0, 0, Math.PI * 2)
-    ctx.fillStyle = '#f8fafc'
-    ctx.fill()
-    ctx.strokeStyle = c2
-    ctx.lineWidth = 4
-    ctx.stroke()
-
-    // Stylish hair crown sweep
-    ctx.fillStyle = '#0f172a'
-    ctx.beginPath()
-    ctx.arc(cx, baseY - 462, 78, Math.PI * 0.92, Math.PI * 2.08)
-    ctx.lineTo(cx + 68, baseY - 418)
-    ctx.quadraticCurveTo(cx, baseY - 488, cx - 72, baseY - 422)
-    ctx.closePath()
-    ctx.fill()
-  }
-
-  // Dynamic diagonal kinetic light-slash across upper art (SR / S / SSR / SP!)
-  if (tier >= 3) {
-    ctx.save()
-    ctx.globalCompositeOperation = 'screen'
-    const slash = ctx.createLinearGradient(fx, fy + fh * 0.2, fx + fw, fy + fh * 0.65)
-    slash.addColorStop(0, 'rgba(255,255,255,0)')
-    slash.addColorStop(0.46, 'rgba(255,255,255,0)')
-    slash.addColorStop(0.5, figure.rarity === 'SP' ? 'rgba(254,240,138,0.52)' : 'rgba(186,230,253,0.34)')
-    slash.addColorStop(0.54, 'rgba(255,255,255,0)')
-    slash.addColorStop(1, 'rgba(255,255,255,0)')
-    ctx.fillStyle = slash
-    ctx.fillRect(fx, fy, fw, fh)
-    ctx.restore()
-  }
-
-  // Vertical side editorial calligraphy watermark (classic Arknights / Star Rail card detail!)
-  ctx.save()
-  ctx.translate(fx + fw - 30, fy + 36)
-  ctx.fillStyle = 'rgba(255,255,255,0.78)'
-  ctx.font = '700 18px monospace'
-  ctx.rotate(Math.PI / 2)
-  ctx.fillText(`COGREL ARCHIVE // ${figure.categoryLabel} // ${figure.code}`, 0, 0)
-  ctx.restore()
-
-  ctx.restore()
-}
-
-/**
- * Render the complete 6-Tier 2D Game-Art Standing Illustration Collector Card (`768 x 1080`):
- * N (Silver Satin) -> R (Sapphire Foil) -> SR (Amethyst Prism) -> S (Crimson Platinum Lenticular)
- * -> SSR (24K Liquid Gold Holo) -> SP (Obsidian-Gold Diamond Supreme, Limited 30!)
+ * Full-bleed Sleek Frameless 2D Game-Art Card Canvas (768x1080) used during Stage 3 3D flip
+ * and as the optical crystal standee artwork! Zero clunky thick boxes — pure luxury gallery typography.
  */
 export function renderCollectorCardCanvas(
   canvas: HTMLCanvasElement,
@@ -561,146 +300,120 @@ export function renderCollectorCardCanvas(
   canvas.width = w
   canvas.height = h
   const ctx = canvas.getContext('2d')!
+  const [c1, c2, c3] = figure.palette
   const meta = RARITY_META[figure.rarity]
   const tier = meta.tier
+  const isSP = figure.rarity === 'SP'
+  const isSSR = figure.rarity === 'SSR'
 
-  // 1. Scenic 2D Game Splash Art Backdrop
-  drawGameSplashBackdrop(ctx, figure, w, h)
-
-  // 2. 2D Game-Grade Standing Character 立绘
-  drawCharacterTachie(ctx, figure, portraitImg, w, h)
-
-  // 3. Subtle built-in optical lenticular grating lines (enhanced dynamically in real-time by the WebGL GLSL shader!)
-  if (tier >= 2) {
-    ctx.save()
-    ctx.globalAlpha = 0.04 + tier * 0.014
-    for (let x = 0; x < w; x += 6) {
-      ctx.fillStyle = x % 12 === 0 ? '#ffffff' : '#38bdf8'
-      ctx.fillRect(x, 0, 2, h)
-    }
-    ctx.restore()
-  }
-
-  // 4. Tier-Scaled Luxury Ornamental Card Frame (even N is razor-sharp & refined!)
-  const borderGrad = ctx.createLinearGradient(0, 0, w, h)
-  if (figure.rarity === 'SP') {
-    borderGrad.addColorStop(0, '#fef08a')
-    borderGrad.addColorStop(0.25, '#f59e0b')
-    borderGrad.addColorStop(0.5, '#f472b6')
-    borderGrad.addColorStop(0.75, '#38bdf8')
-    borderGrad.addColorStop(1, '#fef08a')
-  } else if (figure.rarity === 'SSR') {
-    borderGrad.addColorStop(0, '#fef9c3')
-    borderGrad.addColorStop(0.45, '#f59e0b')
-    borderGrad.addColorStop(1, '#fde047')
+  // 1. Rich full-bleed atmospheric 2D game splash background
+  const bg = ctx.createLinearGradient(0, 0, w, h)
+  if (isSP) {
+    bg.addColorStop(0, '#0a0d16'); bg.addColorStop(0.5, '#1d162b'); bg.addColorStop(1, '#120e09')
+  } else if (isSSR) {
+    bg.addColorStop(0, '#1a1208'); bg.addColorStop(0.55, '#3b1e06'); bg.addColorStop(1, '#0d1526')
   } else if (figure.rarity === 'S') {
-    borderGrad.addColorStop(0, '#ffe4e6')
-    borderGrad.addColorStop(0.5, '#f43f5e')
-    borderGrad.addColorStop(1, '#c084fc')
+    bg.addColorStop(0, '#1d0a16'); bg.addColorStop(0.55, '#420c24'); bg.addColorStop(1, '#0e172a')
   } else if (figure.rarity === 'SR') {
-    borderGrad.addColorStop(0, '#ede9fe')
-    borderGrad.addColorStop(0.5, '#8b5cf6')
-    borderGrad.addColorStop(1, '#38bdf8')
+    bg.addColorStop(0, '#140f2d'); bg.addColorStop(0.55, '#2b195e'); bg.addColorStop(1, '#0d1b33')
   } else if (figure.rarity === 'R') {
-    borderGrad.addColorStop(0, '#e0f2fe')
-    borderGrad.addColorStop(0.5, '#0284c7')
-    borderGrad.addColorStop(1, '#2dd4bf')
+    bg.addColorStop(0, '#0a1e38'); bg.addColorStop(0.55, '#123a63'); bg.addColorStop(1, '#0c1729')
   } else {
-    borderGrad.addColorStop(0, '#f8fafc')
-    borderGrad.addColorStop(0.5, '#94a3b8')
-    borderGrad.addColorStop(1, '#e2e8f0')
+    bg.addColorStop(0, '#172233'); bg.addColorStop(0.55, '#263850'); bg.addColorStop(1, '#101926')
+  }
+  ctx.fillStyle = bg
+  ctx.fillRect(0, 0, w, h)
+
+  // 2. Real Portrait (clean luxury editorial photography) OR Retro Pixel-Game Portrait Fallback!
+  if (portraitImg && portraitImg.naturalWidth > 40) {
+    const iw = portraitImg.naturalWidth
+    const ih = portraitImg.naturalHeight
+    const sc = Math.max(w / iw, h / ih)
+    const dw = iw * sc
+    const dh = ih * sc
+    ctx.drawImage(portraitImg, (w - dw) / 2, Math.min(0, (h - dh) * 0.14), dw, dh)
+  } else {
+    // Crisp 32x32 Retro Pixel-Art Game Portrait (nearest-neighbor, zero blur!)
+    drawPixelGamePortrait(ctx, figure, 0, 0, w, w)
+    const lowerFill = ctx.createLinearGradient(0, w - 40, 0, h)
+    lowerFill.addColorStop(0, '#132038')
+    lowerFill.addColorStop(1, '#080d18')
+    ctx.fillStyle = lowerFill
+    ctx.fillRect(0, w - 2, w, h - w + 2)
   }
 
-  // Outer bevelled collector border
-  ctx.strokeStyle = borderGrad
-  ctx.lineWidth = tier >= 5 ? 14 : tier >= 3 ? 10 : 7
-  roundRectPath(ctx, 22, 22, w - 44, h - 44, 34)
+  // 3. Smooth feathered cinematic bottom vignette (NO boxy opaque rectangle!)
+  const vigTop = ctx.createLinearGradient(0, 0, 0, 220)
+  vigTop.addColorStop(0, 'rgba(8,13,24,0.58)')
+  vigTop.addColorStop(1, 'rgba(8,13,24,0)')
+  ctx.fillStyle = vigTop
+  ctx.fillRect(0, 0, w, 220)
+
+  const vigBot = ctx.createLinearGradient(0, h - 420, 0, h)
+  vigBot.addColorStop(0, 'rgba(8,13,24,0)')
+  vigBot.addColorStop(0.45, 'rgba(8,13,24,0.62)')
+  vigBot.addColorStop(1, 'rgba(8,13,24,0.95)')
+  ctx.fillStyle = vigBot
+  ctx.fillRect(0, h - 420, w, 420)
+
+  // 4. Razor-thin luxury metallic bezel hairline (1.5px-3px, ultra-refined!)
+  const accentStroke = isSP ? '#fde047' : isSSR ? '#fbbf24' : figure.rarity === 'S' ? '#fb7185' : figure.rarity === 'SR' ? '#c4b5fd' : figure.rarity === 'R' ? '#7dd3fc' : '#e2e8f0'
+  ctx.strokeStyle = `${accentStroke}cc`
+  ctx.lineWidth = tier >= 5 ? 4 : 2.5
+  roundRectPath(ctx, 20, 20, w - 40, h - 40, 28)
   ctx.stroke()
 
-  // Inner fine hairline frame
-  ctx.strokeStyle = 'rgba(255,255,255,0.55)'
-  ctx.lineWidth = 2
-  roundRectPath(ctx, 42, 42, w - 84, h - 84, 24)
+  ctx.strokeStyle = 'rgba(255,255,255,0.28)'
+  ctx.lineWidth = 1.2
+  roundRectPath(ctx, 32, 32, w - 64, h - 64, 20)
   ctx.stroke()
 
-  // Ornate corner diamond/filigree accents for S / SSR / SP
-  if (tier >= 4) {
-    const corners = [[42, 42], [w - 42, 42], [42, h - 42], [w - 42, h - 42]]
-    ctx.fillStyle = borderGrad
-    for (const [cx, cy] of corners) {
-      ctx.save()
-      ctx.translate(cx, cy)
-      ctx.rotate(Math.PI / 4)
-      ctx.fillRect(-11, -11, 22, 22)
-      ctx.restore()
-    }
-  }
-
-  // 5. Top-Left Rarity Crest Badge (Ultra-crisp gacha stamp!)
-  ctx.save()
-  const badgeW = figure.rarity === 'SP' ? 210 : 158
-  roundRectPath(ctx, 52, 52, badgeW, 56, 28)
-  ctx.fillStyle = figure.rarity === 'SP' ? 'rgba(9,13,22,0.88)' : 'rgba(15,23,42,0.78)'
-  ctx.fill()
-  ctx.strokeStyle = borderGrad
-  ctx.lineWidth = 3.5
-  ctx.stroke()
-
+  // 5. Minimalist editorial top row
   ctx.textAlign = 'left'
-  ctx.fillStyle = figure.rarity === 'SP' ? '#fde047' : figure.rarity === 'SSR' ? '#fbbf24' : '#ffffff'
-  ctx.font = '900 28px Georgia, serif'
-  ctx.fillText(figure.rarity, 74, 90)
-
-  ctx.fillStyle = 'rgba(226,232,240,0.92)'
-  ctx.font = '700 17px system-ui, sans-serif'
-  const spIdx = figure.rarity === 'SP' ? SP_FIGURES.findIndex((x) => x.id === figure.id) + 1 : 0
-  ctx.fillText(figure.rarity === 'SP' ? `限定 ${String(spIdx).padStart(2, '0')}/30` : meta.label.split('·')[1]?.trim() || '', figure.rarity === 'SP' ? 124 : 130, 88)
-  ctx.restore()
-
-  // 6. Bottom Game-Art Nameplate Panel (clean frosted glass typography dock)
-  ctx.save()
-  roundRectPath(ctx, 52, h - 246, w - 104, 186, 24)
-  ctx.fillStyle = figure.rarity === 'SP' ? 'rgba(9,13,22,0.84)' : 'rgba(11,22,38,0.78)'
-  ctx.fill()
-  ctx.strokeStyle = borderGrad
-  ctx.lineWidth = tier >= 5 ? 3 : 2
-  ctx.stroke()
-
-  // Stars row reflecting rarity tier (1 to 6 stars!)
-  ctx.textAlign = 'left'
-  ctx.fillStyle = figure.rarity === 'SP' ? '#fde047' : figure.rarity === 'SSR' ? '#fbbf24' : figure.rarity === 'S' ? '#fb7185' : '#7dd3fc'
-  ctx.font = '700 20px system-ui, sans-serif'
-  ctx.fillText('★'.repeat(tier) + '☆'.repeat(6 - tier), 78, h - 204)
+  ctx.fillStyle = accentStroke
+  ctx.font = '800 32px Georgia, serif'
+  ctx.fillText(figure.rarity, 54, 82)
+  ctx.fillStyle = 'rgba(255,255,255,0.82)'
+  ctx.font = '600 18px monospace'
+  const spIdx = isSP ? SP_FIGURES.findIndex((x) => x.id === figure.id) + 1 : 0
+  ctx.fillText(isSP ? `SUPREME ${String(spIdx).padStart(2, '0')}/30` : `${figure.categoryLabel} · ${figure.code}`, 54, 110)
 
   ctx.textAlign = 'right'
-  ctx.fillStyle = 'rgba(203,213,225,0.88)'
-  ctx.font = '700 18px monospace'
-  ctx.fillText(`${figure.categoryLabel} · ${figure.code}/500`, w - 78, h - 204)
+  ctx.fillStyle = accentStroke
+  ctx.font = '700 20px system-ui, sans-serif'
+  ctx.fillText('★'.repeat(tier), w - 54, 80)
+  ctx.fillStyle = 'rgba(226,232,240,0.72)'
+  ctx.font = '600 15px monospace'
+  ctx.fillText('COGREL ATELIER', w - 54, 108)
 
-  // Character Name & Epithet
+  // 6. Clean floating bottom editorial typography
   ctx.textAlign = 'left'
   ctx.fillStyle = '#ffffff'
-  ctx.font = '900 46px system-ui, -apple-system, sans-serif'
-  ctx.fillText(figure.name, 78, h - 142)
+  ctx.font = '800 56px system-ui, -apple-system, sans-serif'
+  ctx.fillText(figure.name, 54, h - 122)
 
-  ctx.fillStyle = figure.rarity === 'SP' ? '#fde68a' : '#bae6fd'
-  ctx.font = '600 23px system-ui, -apple-system, sans-serif'
-  ctx.fillText(`${figure.alias}  ·  ${meta.foilDesc}`, 78, h - 98)
+  ctx.fillStyle = accentStroke
+  ctx.font = '600 24px system-ui, -apple-system, sans-serif'
+  ctx.fillText(`${figure.alias}`, 54, h - 78)
 
-  // Bottom metallic foil authenticity micro-line
-  ctx.fillStyle = borderGrad
-  ctx.fillRect(78, h - 78, 120, 4)
+  ctx.fillStyle = 'rgba(226,232,240,0.65)'
+  ctx.font = '600 16px monospace'
   ctx.textAlign = 'right'
-  ctx.fillStyle = 'rgba(148,163,184,0.85)'
-  ctx.font = '600 15px monospace'
-  ctx.fillText(`COGREL 2D LENTICULAR FOIL · ${figure.rarity}`, w - 78, h - 72)
-  ctx.restore()
+  ctx.fillText(`${figure.code} / 500`, w - 54, h - 78)
+
+  // Subtle accent bar
+  ctx.fillStyle = c3
+  ctx.fillRect(54, h - 54, 72, 3)
 }
 
 /**
- * Builds the Stage 4 3D Architectural Voxel Diorama Base + Multi-Layer 3D Parallax 2D-立绘 Crystal Sculpture!
- * If a real `.glb` 3D figurine model is loaded via GLTFLoader, `hasCustomGlb = true` omits the acrylic standee
- * so the real 3D `.glb` statue stands majestically right on top of the architectural diorama plinth!
+ * 1:1 FAITHFUL RECREATION OF THE REFERENCE VIDEO'S ARCHITECTURAL DIORAMA PEDESTAL (00:12-00:16)!
+ * - Organic jagged-edge stepped concrete-grey stone slab
+ * - Left foreground: 5-step broken architectural staircase
+ * - Center: Twin side-by-side concrete/stone monolith plinth blocks with hairline seam
+ * - Right background: 7-course staggered crumbling stone brick ruin tower
+ * - Front-right accent: Slender weathered steel girder/rebar column + curved hanging cable wire
+ * - Foreground details: Flat masonry pavers & tiny bevelled rubble pebbles
  */
 export function buildFigureDiorama(
   figure: Figure,
@@ -709,39 +422,37 @@ export function buildFigureDiorama(
 ): THREE.Group {
   const root = new THREE.Group()
   const rand = mulberry32(figure.id * 2654435761)
-  const [c1, c2] = figure.palette
-  const tier = RARITY_META[figure.rarity].tier
   const isSP = figure.rarity === 'SP'
   const isSSR = figure.rarity === 'SSR'
+  const tier = RARITY_META[figure.rarity].tier
 
-  const baseHueMap: Record<Figure['category'], [number, number, number]> = {
-    hiphop: [0xdbe3ee, 0x9aa8bc, 0x475569],
-    basketball: [0xe6d3bc, 0xc49a6c, 0x475569],
-    football: [0x6ee7b7, 0x34d399, 0xe2e8f0],
-    cn_ancient: [0xdbe4ec, 0xa8bac9, 0xb91c1c],
-    world_history: [0xf1eee9, 0xd6cfc3, 0xa89f91],
-    science: [0xe2e8f0, 0x94a3b8, 0x38bdf8],
-    cinema: [0xe2e8f0, 0x94a3b8, 0xdc2626],
-    music: [0xd8e0ec, 0x94a3b8, 0x7c3aed],
-    art: [0xf4f1ec, 0xd9d2c7, 0xb45309],
-    business_sport: [0xe2e8f0, 0xa8b8cc, 0xd97706],
-  }
-  const [matMainHex, matMidHex, matAccentHex] = baseHueMap[figure.category]
-
-  // SP figures get an obsidian-marble & brushed-gold museum monument pedestal!
-  const matStoneLight = new THREE.MeshStandardMaterial({
-    color: isSP ? 0x1e2433 : matMainHex,
-    roughness: isSP ? 0.32 : 0.72,
-    metalness: isSP ? 0.35 : 0.05,
+  // Exact cool architectural matte-stone palette from reference video 00:13!
+  // (SP adds a subtle obsidian-silver museum prestige finish; SSR adds warm limestone-gold trim)
+  const matLight = new THREE.MeshStandardMaterial({
+    color: isSP ? 0xcbd5e1 : 0xd0d6df,
+    roughness: 0.84,
+    metalness: 0.04,
   })
-  const matStoneMid = new THREE.MeshStandardMaterial({
-    color: isSP ? 0x0f1420 : matMidHex,
-    roughness: isSP ? 0.38 : 0.78,
-    metalness: isSP ? 0.4 : 0.08,
+  const matMid = new THREE.MeshStandardMaterial({
+    color: isSP ? 0x94a3b8 : 0xb2bac6,
+    roughness: 0.88,
+    metalness: 0.05,
   })
-  const matStoneDark = new THREE.MeshStandardMaterial({ color: matAccentHex, roughness: 0.45, metalness: 0.25 })
-  const matMetal = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.2, metalness: 0.9 })
-  const matGold = new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.18, metalness: 0.94 })
+  const matDark = new THREE.MeshStandardMaterial({
+    color: isSP ? 0x64748b : 0x8d97a6,
+    roughness: 0.9,
+    metalness: 0.06,
+  })
+  const matSteel = new THREE.MeshStandardMaterial({
+    color: 0x5c6675,
+    roughness: 0.48,
+    metalness: 0.72,
+  })
+  const matAccent = new THREE.MeshStandardMaterial({
+    color: isSP ? 0xfbbf24 : isSSR ? 0xf59e0b : 0x94a3b8,
+    roughness: 0.22,
+    metalness: 0.88,
+  })
 
   let orderCounter = 0
   const addPart = (mesh: THREE.Object3D, parent: THREE.Object3D = root) => {
@@ -757,274 +468,201 @@ export function buildFigureDiorama(
     return mesh
   }
 
-  // 1. Multi-Tiered Architectural Voxel Diorama Base
-  const slab = new THREE.Mesh(new THREE.BoxGeometry(3.65, 0.22, 2.45), matStoneMid)
-  slab.position.set(0, -1.02, 0)
-  addPart(slab)
-
-  const upperDeck = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.12, 2.2), matStoneLight)
-  upperDeck.position.set(0, -0.85, 0)
-  addPart(upperDeck)
-
-  // Left-side architectural stone steps (exact 00:13 geometry)
-  for (let s = 0; s < 4; s++) {
-    const step = new THREE.Mesh(
-      new THREE.BoxGeometry(0.95 - s * 0.14, 0.14, 0.86 - s * 0.05),
-      s % 2 === 0 ? matStoneLight : matStoneMid,
-    )
-    step.position.set(-1.18 - s * 0.03, -0.73 + s * 0.13, 0.36 - s * 0.08)
-    addPart(step)
-  }
-
-  // Center architectural plinth
-  const plinth = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.34, 0.78), matStoneLight)
-  plinth.position.set(-0.02, -0.62, 0.06)
-  addPart(plinth)
-
-  // Rarity luminous edge trim on plinth
-  const rimHex = isSP ? 0xfbbf24 : isSSR ? 0xf59e0b : figure.rarity === 'S' ? 0xf43f5e : figure.rarity === 'SR' ? 0xa855f7 : 0x38bdf8
-  const plinthRim = new THREE.Mesh(
-    new THREE.BoxGeometry(1.68, 0.045, 0.84),
-    new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      emissive: rimHex,
-      emissiveIntensity: 0.55 + tier * 0.18,
-      roughness: 0.18,
-      metalness: 0.75,
-    }),
-  )
-  plinthRim.position.set(-0.02, -0.44, 0.06)
-  addPart(plinthRim)
-
-  // Staggered architectural voxel ruins/backdrop pillars
-  const wallCols = [
-    { x: 0.9, z: -0.68, h: 4 + Math.floor(rand() * 2) },
-    { x: 1.24, z: -0.62, h: 5 + Math.floor(rand() * 2) },
-    { x: 1.52, z: -0.36, h: 3 + Math.floor(rand() * 2) },
-    { x: 0.54, z: -0.74, h: 2 + Math.floor(rand() * 2) },
-    { x: -1.18, z: -0.66, h: 3 + Math.floor(rand() * 2) },
+  // =========================================================================
+  // 1. ORGANIC JAGGED-EDGE INTERLOCKING VOXEL STONE BASE (exact 00:13 shape!)
+  // =========================================================================
+  const basePlates: [number, number, number, number, number, number, THREE.Material][] = [
+    // [x, y, z, w, h, d, mat]
+    [0, -1.02, 0.04, 3.65, 0.16, 1.92, matDark],
+    [-0.12, -1.02, 0.08, 3.25, 0.16, 2.24, matDark],
+    [0.08, -1.02, -0.06, 2.85, 0.16, 2.38, matDark],
+    [0, -0.89, 0.04, 3.42, 0.12, 1.76, matMid],
+    [-0.08, -0.89, 0.08, 2.98, 0.12, 2.06, matLight],
+    [0.14, -0.89, -0.08, 2.56, 0.12, 2.18, matLight],
+    // Stepped jagged outer stone edge chunks around rim (exact organic silhouette of 00:13!)
+    [-1.78, -0.96, 0.42, 0.36, 0.14, 0.56, matMid],
+    [-1.62, -0.96, -0.52, 0.44, 0.14, 0.52, matDark],
+    [1.76, -0.96, 0.28, 0.34, 0.14, 0.64, matMid],
+    [1.56, -0.96, -0.68, 0.48, 0.14, 0.46, matDark],
+    [-0.45, -0.96, 1.12, 0.88, 0.12, 0.24, matMid],
+    [0.58, -0.96, 1.08, 0.72, 0.12, 0.26, matMid],
   ]
-  for (const col of wallCols) {
-    for (let b = 0; b < col.h; b++) {
-      const block = new THREE.Mesh(
-        new THREE.BoxGeometry(0.32, 0.3, 0.3),
-        (b + Math.floor(Math.abs(col.x) * 10)) % 2 === 0 ? matStoneLight : matStoneMid,
+  for (const [x, y, z, w, h, d, m] of basePlates) {
+    const p = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m)
+    p.position.set(x, y, z)
+    addPart(p)
+  }
+
+  // =========================================================================
+  // 2. LEFT FOREGROUND 5-STEP CRUMBLING ARCHITECTURAL STAIRCASE (exact 00:13!)
+  // =========================================================================
+  for (let s = 0; s < 5; s++) {
+    const w = 1.02 - s * 0.12
+    const d = 0.24
+    const step = new THREE.Mesh(new THREE.BoxGeometry(w, 0.11, d), s % 2 === 0 ? matLight : matMid)
+    step.position.set(-1.14 - s * 0.03, -0.78 + s * 0.105, 0.68 - s * 0.21)
+    addPart(step)
+    // Side stair cheek masonry block
+    if (s < 4) {
+      const cheek = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.11 + s * 0.1, 0.22), matMid)
+      cheek.position.set(-1.62 + s * 0.02, -0.78 + (s * 0.1) / 2, 0.58 - s * 0.2)
+      addPart(cheek)
+    }
+  }
+  // Upper landing stone pad behind the left stairs
+  const landing = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.52, 0.68), matMid)
+  landing.position.set(-1.18, -0.58, -0.46)
+  addPart(landing)
+
+  // =========================================================================
+  // 3. CENTER TWIN CONCRETE MONOLITH BENCH BLOCKS (exact 00:13 centerpiece!)
+  // =========================================================================
+  const leftBlock = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.54, 0.62), matLight)
+  leftBlock.position.set(-0.34, -0.56, 0.04)
+  addPart(leftBlock)
+
+  const rightBlock = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.54, 0.62), matLight)
+  rightBlock.position.set(0.32, -0.56, 0.04)
+  addPart(rightBlock)
+
+  // Low foreground flat stone curb right in front of center blocks
+  const frontCurb = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.08, 0.42), matMid)
+  frontCurb.position.set(-0.01, -0.79, 0.56)
+  addPart(frontCurb)
+
+  // =========================================================================
+  // 4. RIGHT BACKGROUND STAGGERED RUINED BRICK TOWER (7 courses — exact 00:13!)
+  // =========================================================================
+  const towerSpec: [number, number, number][] = [
+    // [x, z, courses]
+    [0.54, -0.64, 2],
+    [0.86, -0.68, 5],
+    [1.18, -0.66, 7],
+    [1.48, -0.48, 5],
+    [1.56, -0.14, 3],
+    [1.18, -0.34, 4],
+    [0.86, -0.36, 3],
+  ]
+  for (const [cx, cz, courses] of towerSpec) {
+    for (let k = 0; k < courses; k++) {
+      const bw = 0.31 + (rand() - 0.5) * 0.03
+      const bh = 0.27
+      const bd = 0.31 + (rand() - 0.5) * 0.03
+      const brick = new THREE.Mesh(
+        new THREE.BoxGeometry(bw, bh, bd),
+        (k + Math.round(cx * 3)) % 3 === 0 ? matMid : matLight,
       )
-      block.position.set(col.x + (rand() - 0.5) * 0.04, -0.65 + b * 0.31, col.z)
-      addPart(block)
+      brick.position.set(cx + (rand() - 0.5) * 0.03, -0.7 + k * 0.28, cz + (rand() - 0.5) * 0.03)
+      addPart(brick)
     }
   }
 
-  // Scattered architectural rubble chips
-  for (let i = 0; i < 10; i++) {
-    const chip = new THREE.Mesh(
-      new THREE.BoxGeometry(0.11 + rand() * 0.09, 0.07 + rand() * 0.05, 0.11 + rand() * 0.08),
-      i % 2 === 0 ? matStoneLight : matStoneMid,
-    )
-    const angle = rand() * Math.PI * 2
-    const rad = 1.15 + rand() * 0.42
-    chip.position.set(Math.cos(angle) * rad * 1.15, -0.76, Math.sin(angle) * rad * 0.72)
-    chip.rotation.y = rand() * Math.PI
-    addPart(chip)
+  // =========================================================================
+  // 5. ICONIC WEATHRED STEEL REBAR COLUMN & COILED CABLE (exact 00:13 detail!)
+  // =========================================================================
+  const steelPole = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.034, 1.98, 8), matSteel)
+  steelPole.position.set(1.06, 0.16, 0.24)
+  steelPole.rotation.set(0.04, 0, 0.07)
+  addPart(steelPole)
+
+  // Cross rebar truss ticks along column
+  for (let t = 0; t < 5; t++) {
+    const tick = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.025, 0.03), matSteel)
+    tick.position.set(1.09 - t * 0.02, -0.42 + t * 0.32, 0.24)
+    tick.rotation.z = 0.35
+    addPart(tick)
   }
 
-  // 2. Domain-specific sculptural props on diorama
-  if (figure.category === 'basketball') {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 2.1, 10), matMetal)
-    post.position.set(1.24, 0.26, -0.18)
-    addPart(post)
-    const board = new THREE.Mesh(
-      new THREE.BoxGeometry(0.72, 0.5, 0.04),
-      new THREE.MeshPhysicalMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.75, roughness: 0.12 }),
-    )
-    board.position.set(1.06, 1.14, -0.02)
-    board.rotation.y = -0.45
-    addPart(board)
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.022, 10, 22), new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.3, metalness: 0.6 }))
-    rim.position.set(0.92, 0.99, 0.12)
-    rim.rotation.x = Math.PI / 2
-    addPart(rim)
-  } else if (figure.category === 'football') {
-    const matWhite = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 })
-    const p1 = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.95, 8), matWhite)
-    p1.position.set(0.88, -0.32, 0.55)
-    addPart(p1)
-    const p2 = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.95, 8), matWhite)
-    p2.position.set(1.48, -0.32, 0.15)
-    addPart(p2)
-    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.78, 8), matWhite)
-    bar.position.set(1.18, 0.15, 0.35)
-    bar.rotation.set(0, 0.56, Math.PI / 2)
-    addPart(bar)
-  } else if (figure.category === 'cn_ancient') {
-    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 1.9, 14), matStoneDark)
-    pillar.position.set(1.18, 0.16, 0.24)
-    addPart(pillar)
-    const lantern = new THREE.Mesh(new THREE.OctahedronGeometry(0.14), new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf59e0b, emissiveIntensity: 0.95 }))
-    lantern.position.set(-1.18, 0.12, -0.22)
-    addPart(lantern)
-  } else if (figure.category === 'music' || figure.category === 'hiphop') {
-    for (let b = 0; b < 3; b++) {
-      const bar = new THREE.Mesh(
-        new THREE.BoxGeometry(0.14, 0.48 + b * 0.32, 0.14),
-        new THREE.MeshStandardMaterial({ color: c2, emissive: c1, emissiveIntensity: 0.6, roughness: 0.2 }),
-      )
-      bar.position.set(0.98 + b * 0.2, -0.56 + (0.48 + b * 0.32) / 2, 0.4)
-      addPart(bar)
-    }
-  } else {
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 1.35, 12), isSP ? matGold : matStoneLight)
-    col.position.set(1.16, -0.1, 0.26)
-    addPart(col)
+  // Curved steel cable loop trailing down from rebar column onto foreground stone slab (00:13!)
+  const cableCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(1.04, 0.72, 0.25),
+    new THREE.Vector3(0.92, 0.15, 0.32),
+    new THREE.Vector3(1.12, -0.35, 0.44),
+    new THREE.Vector3(1.02, -0.78, 0.68),
+    new THREE.Vector3(0.68, -0.81, 0.86),
+  ])
+  const cableMesh = new THREE.Mesh(new THREE.TubeGeometry(cableCurve, 28, 0.016, 6, false), matSteel)
+  addPart(cableMesh)
+
+  // Scattered small masonry pebbles & pavers around foreground (exact 00:13 polish!)
+  const pebbles: [number, number, number, number][] = [
+    [-0.58, 0.88, 0.16, 0.07], [-0.28, 0.94, 0.11, 0.05], [0.24, 0.92, 0.18, 0.06],
+    [0.86, 0.78, 0.14, 0.07], [1.34, 0.62, 0.19, 0.08], [-1.32, 0.86, 0.14, 0.06],
+    [0.52, 0.72, 0.12, 0.05], [-0.84, 0.82, 0.13, 0.06],
+  ]
+  for (const [px, pz, pw, ph] of pebbles) {
+    const p = new THREE.Mesh(new THREE.BoxGeometry(pw, ph, pw * 0.85), matLight)
+    p.position.set(px, -0.8 + ph / 2, pz)
+    p.rotation.y = rand() * Math.PI
+    addPart(p)
   }
 
-  // 3. MULTI-LAYER 3D OPTICAL PARALLAX 2D-立绘 CRYSTAL COLLECTIBLE STAND (skipped if a real .glb 3D statue is mounted!)
+  // =========================================================================
+  // 6. CENTERPIECE FIGURE ON THE TWIN PLINTH (Real .glb OR Frameless Crystal 2D 立绘)
+  // =========================================================================
   if (!hasCustomGlb) {
     const standGroup = new THREE.Group()
-    standGroup.position.set(-0.02, 0.56, 0.06)
+    standGroup.position.set(-0.01, 0.66, 0.04)
 
-    // Render full 2D Game-Art 立绘 texture
     const artC = document.createElement('canvas')
     renderCollectorCardCanvas(artC, figure, portraitImg ?? null)
     const artTex = new THREE.CanvasTexture(artC)
     artTex.colorSpace = THREE.SRGBColorSpace
     artTex.anisotropy = 4
 
-    // Back etched metallic edition seal
-    const backC = document.createElement('canvas')
-    backC.width = 512
-    backC.height = 720
-    const bctx = backC.getContext('2d')!
-    const bGrad = bctx.createLinearGradient(0, 0, 512, 720)
-    bGrad.addColorStop(0, isSP ? '#090d16' : '#0f2857')
-    bGrad.addColorStop(0.5, isSP ? '#2a1b07' : '#1e3a8a')
-    bGrad.addColorStop(1, '#090d16')
-    bctx.fillStyle = bGrad
-    bctx.fillRect(0, 0, 512, 720)
-    bctx.strokeStyle = isSP || isSSR ? '#fbbf24' : 'rgba(186,230,253,0.72)'
-    bctx.lineWidth = 12
-    bctx.strokeRect(18, 18, 476, 684)
-    bctx.textAlign = 'center'
-    bctx.fillStyle = isSP ? '#fde047' : '#ffffff'
-    bctx.font = '800 54px Georgia, serif'
-    bctx.fillText(isSP ? 'SP · SUPREME' : 'Cogrel', 256, 300)
-    bctx.fillStyle = '#93c5fd'
-    bctx.font = '700 24px monospace'
-    bctx.fillText(`${figure.rarity} EDITION · ${figure.code}/500`, 256, 355)
-    bctx.fillStyle = '#ffffff'
-    bctx.font = '700 32px system-ui, sans-serif'
-    bctx.fillText(figure.name, 256, 415)
-    const backTex = new THREE.CanvasTexture(backC)
-    backTex.colorSpace = THREE.SRGBColorSpace
+    const backTex = createCardBackTexture()
 
-    // Layer A: Thick Bevelled Optical Crystal Block carrying the 2D Game 立绘
     const edgeMat = new THREE.MeshPhysicalMaterial({
-      color: rimHex,
-      roughness: 0.1,
-      metalness: 0.85,
+      color: isSP ? 0xfbbf24 : isSSR ? 0xf59e0b : 0xe2e8f0,
+      roughness: 0.12,
+      metalness: 0.88,
       clearcoat: 1,
     })
     const frontMat = new THREE.MeshPhysicalMaterial({
       map: artTex,
       roughness: 0.14,
-      metalness: 0.16,
+      metalness: 0.12,
       clearcoat: 1,
       clearcoatRoughness: 0.06,
-      iridescence: tier >= 3 ? 0.85 : 0.35,
-      iridescenceIOR: 1.4,
     })
     const backMat = new THREE.MeshPhysicalMaterial({
       map: backTex,
-      roughness: 0.22,
-      metalness: 0.4,
+      roughness: 0.2,
+      metalness: 0.35,
       clearcoat: 0.9,
     })
 
-    const mainSlab = new THREE.Mesh(
-      new THREE.BoxGeometry(1.42, 1.98, 0.14),
+    // Sleek crystal-acrylic sculptural slab seated cleanly into the twin stone blocks
+    const crystalSlab = new THREE.Mesh(
+      new THREE.BoxGeometry(1.36, 1.9, 0.11),
       [edgeMat, edgeMat, edgeMat, edgeMat, frontMat, backMat],
     )
-    standGroup.add(mainSlab)
+    standGroup.add(crystalSlab)
 
-    // Layer B: Floating Front Liquid-Glass Prism Shell (physically separated Z depth -> real optical parallax!)
-    const frontGlass = new THREE.Mesh(
-      new THREE.BoxGeometry(1.5, 2.06, 0.2),
-      new THREE.MeshPhysicalMaterial({
-        color: 0xffffff,
-        transparent: true,
-        opacity: 0.15,
-        roughness: 0.04,
-        metalness: 0.05,
-        clearcoat: 1,
-        depthWrite: false,
-      }),
-    )
-    standGroup.add(frontGlass)
-
-    // Layer C: Sculpted metallic clamping mount into the architectural plinth
-    const clamp = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.12, 0.26), isSP || isSSR ? matGold : matMetal)
-    clamp.position.set(0, -0.99, 0)
-    standGroup.add(clamp)
+    // Thin brushed-metal mounting shoe locking into the concrete monolith
+    const mount = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.08, 0.18), isSP || isSSR ? matAccent : matSteel)
+    mount.position.set(0, -0.95, 0)
+    standGroup.add(mount)
 
     addPart(standGroup)
   }
 
-  // 4. Front Engraved Collector Plaque
-  const plaqueCanvas = document.createElement('canvas')
-  plaqueCanvas.width = 512
-  plaqueCanvas.height = 96
-  const pctx = plaqueCanvas.getContext('2d')!
-  pctx.fillStyle = isSP ? '#090d16' : '#0f172a'
-  pctx.fillRect(0, 0, 512, 96)
-  pctx.strokeStyle = isSP || isSSR ? '#fbbf24' : '#38bdf8'
-  pctx.lineWidth = 4
-  pctx.strokeRect(4, 4, 504, 88)
-  pctx.fillStyle = isSP || isSSR ? '#fde68a' : '#e0f2fe'
-  pctx.font = '700 32px system-ui, -apple-system, sans-serif'
-  pctx.textAlign = 'center'
-  pctx.fillText(`${figure.code}  ${figure.name}  ·  ${figure.rarity}`, 256, 58)
-  const plaqueTex = new THREE.CanvasTexture(plaqueCanvas)
-  plaqueTex.colorSpace = THREE.SRGBColorSpace
-  const plaque = new THREE.Mesh(
-    new THREE.BoxGeometry(1.56, 0.2, 0.04),
-    new THREE.MeshStandardMaterial({ map: plaqueTex, roughness: 0.24, metalness: 0.5 }),
-  )
-  plaque.position.set(0, -1.01, 1.24)
-  addPart(plaque)
-
-  // 5. Floating Orbital Rarity Halo Rings (SR: 1 ring, S/SSR: bright gold/ruby ring, SP: twin counter-rotating diamond-gold rings!)
-  if (tier >= 3) {
-    const ring1 = new THREE.Mesh(
-      new THREE.TorusGeometry(1.66, isSP ? 0.028 : 0.02, 10, 72),
+  // Subtle floating museum halo ONLY for SSR & SP so N/R/SR/S stay ultra-clean like 00:13!
+  if (tier >= 5) {
+    const halo = new THREE.Mesh(
+      new THREE.TorusGeometry(1.74, isSP ? 0.022 : 0.016, 10, 72),
       new THREE.MeshStandardMaterial({
-        color: rimHex,
-        emissive: rimHex,
-        emissiveIntensity: isSP ? 1.8 : 1.15,
-        roughness: 0.12,
+        color: isSP ? 0xfde047 : 0xfbbf24,
+        emissive: isSP ? 0xf59e0b : 0xd97706,
+        emissiveIntensity: isSP ? 1.4 : 0.9,
+        roughness: 0.15,
         metalness: 0.92,
       }),
     )
-    ring1.position.set(0, -0.78, 0)
-    ring1.rotation.x = Math.PI / 2
-    ring1.name = 'rarity-halo'
-    addPart(ring1)
-
-    if (isSP || isSSR) {
-      const ring2 = new THREE.Mesh(
-        new THREE.TorusGeometry(1.22, 0.018, 10, 64),
-        new THREE.MeshStandardMaterial({
-          color: 0xfef08a,
-          emissive: 0xfbbf24,
-          emissiveIntensity: isSP ? 1.9 : 1.1,
-          roughness: 0.12,
-          metalness: 0.95,
-        }),
-      )
-      ring2.position.set(0, 0.45, -0.15)
-      ring2.rotation.set(0.38, 0.22, 0)
-      ring2.name = 'rarity-halo-2'
-      addPart(ring2)
-    }
+    halo.position.set(0, -0.82, 0)
+    halo.rotation.x = Math.PI / 2
+    halo.name = 'rarity-halo'
+    addPart(halo)
   }
 
   return root

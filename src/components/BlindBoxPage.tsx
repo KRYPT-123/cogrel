@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import confetti from 'canvas-confetti'
 import {
   Gift, Sparkles, RotateCcw, Share2, Layers, BookOpen, Minus, Plus, Clock, PenSquare,
-  Search, X, Lock, Check, ChevronRight, ArrowDown, Volume2, VolumeX,
+  Search, X, Lock, Check, ChevronRight, ArrowDown, Volume2, VolumeX, PartyPopper,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, type GachaState } from '../lib/api'
@@ -13,11 +14,44 @@ import { useApp } from '../lib/ctx'
 import {
   isGachaMuted, playBoxPop, playMorphChime, playSpringTick, playTearTick, setGachaMuted,
 } from '../lib/gachaSfx'
+import { getPixelPortraitDataUrl } from '../lib/pixelPortrait'
 import { ModalShell } from './ModalShell'
 import { BlindBox3DStage, type BoxStage } from './BlindBox3DStage'
+import { HoloCollectorCard } from './HoloCollectorCard'
 
 function portraitUrlOf(name: string) {
   return `/api/gacha/portrait?name=${encodeURIComponent(name)}`
+}
+
+/** GitHub high-star canvas-confetti celebratory cannons scaled by rarity tier (N -> SP) */
+function fireRarityConfetti(rarity: Rarity) {
+  try {
+    if (rarity === 'SP') {
+      const colors = ['#fde047', '#f59e0b', '#f472b6', '#38bdf8', '#ffffff']
+      confetti({ particleCount: 90, spread: 80, origin: { y: 0.62 }, colors, shapes: ['star', 'circle'] })
+      setTimeout(() => {
+        confetti({ particleCount: 65, angle: 60, spread: 62, origin: { x: 0.08, y: 0.68 }, colors, shapes: ['star', 'circle'] })
+        confetti({ particleCount: 65, angle: 120, spread: 62, origin: { x: 0.92, y: 0.68 }, colors, shapes: ['star', 'circle'] })
+      }, 220)
+      setTimeout(() => {
+        confetti({ particleCount: 80, spread: 110, startVelocity: 45, origin: { y: 0.55 }, colors })
+      }, 480)
+    } else if (rarity === 'SSR') {
+      const colors = ['#fef08a', '#f59e0b', '#fb923c', '#ffffff']
+      confetti({ particleCount: 75, spread: 72, origin: { y: 0.64 }, colors, shapes: ['star', 'circle'] })
+      setTimeout(() => {
+        confetti({ particleCount: 45, angle: 62, spread: 55, origin: { x: 0.12, y: 0.7 }, colors })
+        confetti({ particleCount: 45, angle: 118, spread: 55, origin: { x: 0.88, y: 0.7 }, colors })
+      }, 240)
+    } else if (rarity === 'S' || rarity === 'SR') {
+      const colors = rarity === 'S' ? ['#fda4af', '#f43f5e', '#c084fc', '#ffffff'] : ['#ddd6fe', '#8b5cf6', '#38bdf8', '#ffffff']
+      confetti({ particleCount: 55, angle: 64, spread: 55, origin: { x: 0.18, y: 0.7 }, colors })
+      confetti({ particleCount: 55, angle: 116, spread: 55, origin: { x: 0.82, y: 0.7 }, colors })
+    } else {
+      const colors = ['#bae6fd', '#38bdf8', '#e2e8f0', '#ffffff']
+      confetti({ particleCount: 42, spread: 65, origin: { y: 0.68 }, colors })
+    }
+  } catch {}
 }
 
 export function BlindBoxPage() {
@@ -123,8 +157,9 @@ export function BlindBoxPage() {
 
   const completeFlip = () => {
     setFlip(1)
-    const r = pulled?.figure.rarity
+    const r = pulled?.figure.rarity ?? 'N'
     playMorphChime(r === 'SP' || r === 'SSR' || r === 'S' || r === 'SR')
+    fireRarityConfetti(r)
     setTimeout(() => {
       setStage('showcase')
       setViewMode('card')
@@ -305,28 +340,49 @@ export function BlindBoxPage() {
           )}
         </div>
 
-        {/* REAL-TIME THREE.JS 3D WEBGL CANVAS */}
-        <div className="relative z-10 flex w-full flex-1 items-center justify-center">
-          <BlindBox3DStage
-            stage={stage}
-            packName={pack.name}
-            packBadge={pack.badge}
-            accent={pack.accent}
-            tear={tear}
-            pull={pull}
-            flip={flip}
-            figure={pulled?.figure ?? null}
-            hasCustomModel={Boolean(pulled && modelSet.has(pulled.figure.id))}
-            viewMode={viewMode}
-            zoom={zoom}
-            morphNonce={morphNonce}
-            portraitImg={portraitImg}
-          />
-          {stage === 'showcase' && (
+        {/* REAL-TIME THREE.JS 3D STAGE OR RETINA-CRISP LENTICULAR FOIL CARD */}
+        <div className="relative z-10 flex w-full flex-1 flex-col items-center justify-center">
+          {stage === 'showcase' && viewMode === 'card' && pulled ? (
+            <div className="flex flex-col items-center">
+              <HoloCollectorCard
+                figure={pulled.figure}
+                portraitUrl={portraitUrlOf(pulled.figure.name)}
+                zoom={zoom}
+              />
+              {/* Celebratory Settlement Pill (结算组件) */}
+              <div className="mt-1 inline-flex items-center gap-2 rounded-full bg-white/75 px-3.5 py-1 text-[11.5px] font-semibold text-[#0b1f33] shadow-sm ring-1 ring-white">
+                <PartyPopper className="size-3.5 text-amber-500" />
+                <span>{pulled.isNew ? '🎉 解锁全新典藏卡' : `✨ 重复获得 · 当前共 ×${pulled.count}`}</span>
+                <span className="text-[#5a7794]">·</span>
+                <button
+                  type="button"
+                  onClick={() => fireRarityConfetti(pulled.figure.rarity)}
+                  className="text-east hover:underline"
+                >
+                  再放一次彩炮
+                </button>
+              </div>
+            </div>
+          ) : (
+            <BlindBox3DStage
+              stage={stage}
+              packName={pack.name}
+              packBadge={pack.badge}
+              accent={pack.accent}
+              tear={tear}
+              pull={pull}
+              flip={flip}
+              figure={pulled?.figure ?? null}
+              hasCustomModel={Boolean(pulled && modelSet.has(pulled.figure.id))}
+              viewMode={viewMode}
+              zoom={zoom}
+              morphNonce={morphNonce}
+              portraitImg={portraitImg}
+            />
+          )}
+          {stage === 'showcase' && viewMode === 'figurine' && (
             <p className="pointer-events-none absolute bottom-1 text-[11.5px] text-mute/90">
-              {viewMode === 'card'
-                ? `移动鼠标感受 ${pulled ? RARITY_META[pulled.figure.rarity].foilDesc : '光栅闪卡折射'} · 点击下方「切换手办」查看 3D 场景`
-                : '按住拖动可 360° 旋转欣赏 3D 建筑场景与立体手办'}
+              按住拖动可 360° 旋转欣赏 1:1 雕塑级建筑手办台
             </p>
           )}
         </div>
@@ -517,6 +573,7 @@ function DexCardTile({
 }) {
   const [imgOk, setImgOk] = useState(true)
   const [c1, c2] = figure.palette
+  const pixelUrl = useMemo(() => (unlocked ? getPixelPortraitDataUrl(figure) : ''), [figure, unlocked])
   return (
     <button
       type="button"
@@ -536,18 +593,25 @@ function DexCardTile({
         className="relative my-2 flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-xl"
         style={{ background: unlocked ? `linear-gradient(135deg, ${c1}, ${c2})` : 'linear-gradient(135deg, #cbd5e1, #94a3b8)' }}
       >
-        {unlocked && imgOk ? (
-          <img
-            src={portraitUrlOf(figure.name)}
-            alt={figure.name}
-            loading="lazy"
-            onError={() => setImgOk(false)}
-            className="h-full w-full object-cover object-top"
-          />
+        {unlocked ? (
+          imgOk ? (
+            <img
+              src={portraitUrlOf(figure.name)}
+              alt={figure.name}
+              loading="lazy"
+              onError={() => setImgOk(false)}
+              className="h-full w-full object-cover object-top"
+            />
+          ) : (
+            <img
+              src={pixelUrl}
+              alt={`${figure.name} 像素风`}
+              className="h-full w-full object-cover object-top"
+              style={{ imageRendering: 'pixelated' }}
+            />
+          )
         ) : (
-          <span className="font-display text-[26px] font-bold text-white/85 drop-shadow">
-            {unlocked ? figure.name.slice(0, 1) : '?'}
-          </span>
+          <span className="font-display text-[26px] font-bold text-white/85 drop-shadow">?</span>
         )}
       </div>
       <p className="w-full truncate text-[13px] font-bold text-ink">{figure.name}</p>
