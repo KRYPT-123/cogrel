@@ -20,9 +20,20 @@ export function CrystalBlindBox({
   tear: number
   pull: number
 }) {
-  const [tilt, setTilt] = useState({ rx: -10, ry: -20 })
-  const lidLift = Math.round(pull * 44)
+  const [tilt, setTilt] = useState({ rx: -14, ry: -24 })
+  const lidLift = Math.round(pull * 46)
   const glowIntensity = Math.min(1, tear * 0.65 + pull * 0.85)
+
+  // Exact airtight 3D prism dimensions (zero gaps on every seam & rotation angle)
+  const W = 190
+  const D = 140
+  const H_LID = 58
+  const H_BODY = 142
+  const HALF_W = W / 2 // 95
+  const HALF_D = D / 2 // 70
+  const SIDE_LEFT = (W - D) / 2 // 25 -> centers a D-wide side panel at x = HALF_W
+  const LID_TOP_Y = (H_LID - D) / 2 // -41 -> centers a D-tall cap at y = H_LID / 2
+  const BODY_CAP_Y = (H_BODY - D) / 2 // 1 -> centers a D-tall cap at y = H_BODY / 2
 
   return (
     <div
@@ -30,11 +41,11 @@ export function CrystalBlindBox({
         const r = e.currentTarget.getBoundingClientRect()
         const nx = (e.clientX - r.left) / r.width - 0.5
         const ny = (e.clientY - r.top) / r.height - 0.5
-        setTilt({ rx: -10 - ny * 14, ry: -20 + nx * 24 })
+        setTilt({ rx: -14 - ny * 14, ry: -24 + nx * 26 })
       }}
-      onPointerLeave={() => setTilt({ rx: -10, ry: -20 })}
+      onPointerLeave={() => setTilt({ rx: -14, ry: -24 })}
       className="relative flex h-[300px] w-[300px] items-center justify-center select-none sm:h-[330px] sm:w-[330px]"
-      style={{ perspective: '1000px' }}
+      style={{ perspective: '1050px' }}
     >
       {/* Ambient oceanic prism halo behind box */}
       <div
@@ -45,10 +56,20 @@ export function CrystalBlindBox({
         }}
       />
 
-      {/* 3D Isometric Crystal Box */}
+      {/* Soft ground shadow beneath box */}
       <div
-        className="preserve-3d relative h-[200px] w-[190px] transition-transform duration-200 ease-out"
-        style={{ transform: `rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)` }}
+        className="pointer-events-none absolute bottom-5 h-7 w-48 rounded-full blur-xl"
+        style={{ background: 'rgba(11, 31, 51, 0.24)' }}
+      />
+
+      {/* 3D Airtight Isometric Sea-Crystal Box */}
+      <div
+        className="preserve-3d relative transition-transform duration-200 ease-out"
+        style={{
+          width: W,
+          height: H_LID + H_BODY,
+          transform: `rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`,
+        }}
       >
         {/* Inner glowing crystal energy core visible when lid lifts */}
         <div
@@ -56,24 +77,99 @@ export function CrystalBlindBox({
           style={{
             background: `radial-gradient(circle, #ffffff 0%, ${accent} 60%, transparent 100%)`,
             opacity: glowIntensity,
-            transform: `translateZ(20px) scale(${0.8 + pull * 0.7})`,
+            transform: `translateZ(0px) scale(${0.8 + pull * 0.75})`,
           }}
         />
 
-        {/* LOWER BOX BODY (Front / Right / Left / Bottom) */}
+        {/* LOWER BOX BODY (All 6 faces mathematically joined at 0.0px tolerance) */}
         <div
-          className="preserve-3d absolute inset-x-0 bottom-0 h-[142px]"
-          style={{ transform: 'translateZ(0px)' }}
+          className="preserve-3d absolute left-0"
+          style={{ top: H_LID, width: W, height: H_BODY }}
         >
-          {/* Front acrylic glass face */}
+          {/* Back face */}
           <div
-            className="absolute inset-0 flex flex-col justify-between overflow-hidden rounded-b-[22px] rounded-t-[6px] p-4"
+            className="absolute inset-0 rounded-[4px]"
             style={{
-              transform: 'translateZ(72px)',
+              transform: `rotateY(180deg) translateZ(${HALF_D}px)`,
               background: gradient,
-              backdropFilter: 'blur(18px) saturate(1.7)',
-              border: '1.5px solid rgba(255,255,255,0.78)',
-              boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.9), 0 24px 48px -18px rgba(11,31,51,0.45)',
+              filter: 'brightness(0.76)',
+              border: '1px solid rgba(255,255,255,0.45)',
+            }}
+          />
+
+          {/* Bottom face */}
+          <div
+            className="absolute left-0 rounded-[4px]"
+            style={{
+              top: BODY_CAP_Y,
+              width: W,
+              height: D,
+              transform: `rotateX(-90deg) translateZ(${H_BODY / 2}px)`,
+              background: gradient,
+              filter: 'brightness(0.68)',
+              border: '1px solid rgba(255,255,255,0.4)',
+            }}
+          />
+
+          {/* Inner top rim deck (visible when lid pulls upward) */}
+          <div
+            className="absolute left-0 flex items-center justify-center rounded-[4px]"
+            style={{
+              top: BODY_CAP_Y,
+              width: W,
+              height: D,
+              transform: `rotateX(90deg) translateZ(${H_BODY / 2}px)`,
+              background: `radial-gradient(circle, rgba(255,255,255,0.95) 0%, ${accent}aa 55%, rgba(11,31,51,0.55) 100%)`,
+              border: '1.5px solid rgba(255,255,255,0.75)',
+            }}
+          >
+            <div className="h-2.5 w-24 rounded-full bg-white/80 blur-[1px]" />
+          </div>
+
+          {/* Left side face */}
+          <div
+            className="absolute top-0 rounded-[4px]"
+            style={{
+              left: SIDE_LEFT,
+              width: D,
+              height: H_BODY,
+              transform: `rotateY(-90deg) translateZ(${HALF_W}px)`,
+              background: gradient,
+              filter: 'brightness(0.92)',
+              border: '1px solid rgba(255,255,255,0.65)',
+              boxShadow: 'inset 0 0 24px rgba(255,255,255,0.18)',
+            }}
+          />
+
+          {/* Right side face (airtightly joined at x = W) */}
+          <div
+            className="absolute top-0 flex flex-col items-center justify-between overflow-hidden rounded-[4px] p-3"
+            style={{
+              left: SIDE_LEFT,
+              width: D,
+              height: H_BODY,
+              transform: `rotateY(90deg) translateZ(${HALF_W}px)`,
+              background: gradient,
+              filter: 'brightness(0.84)',
+              border: '1px solid rgba(255,255,255,0.65)',
+              boxShadow: 'inset 1px 0 0 rgba(255,255,255,0.7), inset 0 -18px 28px rgba(11,31,51,0.18)',
+            }}
+          >
+            <span className="text-[8.5px] font-bold tracking-[0.22em] text-white/75 uppercase">COGREL EDITION</span>
+            <div className="grid size-10 place-items-center rounded-xl border border-white/45 bg-white/18">
+              <span className="font-display text-[17px] font-bold text-white/95">C</span>
+            </div>
+            <span className="font-mono text-[8.5px] tracking-widest text-white/70">500 FIGURES</span>
+          </div>
+
+          {/* Front acrylic crystal face */}
+          <div
+            className="absolute inset-0 flex flex-col justify-between overflow-hidden rounded-[4px] p-4"
+            style={{
+              transform: `translateZ(${HALF_D}px)`,
+              background: gradient,
+              border: '1.5px solid rgba(255,255,255,0.85)',
+              boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.95), inset 0 -12px 24px rgba(11,31,51,0.14)',
             }}
           >
             {/* Diagonal prism shine */}
@@ -88,117 +184,150 @@ export function CrystalBlindBox({
               </p>
               <p className="text-[11px] font-medium tracking-wider text-white/90">{packName}</p>
             </div>
-            <div className="relative flex items-center justify-between text-[9.5px] text-white/80">
+            <div className="relative flex items-center justify-between text-[9.5px] text-white/85">
               <span>1 FIGURE · 1 CARD</span>
               <span>LIQUID GLASS</span>
             </div>
           </div>
 
-          {/* Right translucent acrylic side */}
+          {/* Glowing Light Seam at top edge of lower body */}
           <div
-            className="absolute bottom-0 right-0 top-0 w-[144px] rounded-b-[16px]"
+            className="pointer-events-none absolute -top-1.5 left-0 right-0 h-3 rounded-full blur-md transition-opacity"
             style={{
-              transform: 'rotateY(90deg) translateZ(118px)',
-              background: gradient,
-              filter: 'brightness(0.84)',
-              border: '1px solid rgba(255,255,255,0.52)',
-            }}
-          />
-
-          {/* Left translucent acrylic side */}
-          <div
-            className="absolute bottom-0 left-0 top-0 w-[144px] rounded-b-[16px]"
-            style={{
-              transform: 'rotateY(-90deg) translateZ(72px)',
-              background: gradient,
-              filter: 'brightness(0.92)',
-              border: '1px solid rgba(255,255,255,0.52)',
-            }}
-          />
-
-          {/* Glowing Light Seam at top of lower body */}
-          <div
-            className="pointer-events-none absolute -top-2 left-1 right-1 h-4 rounded-full blur-md transition-opacity"
-            style={{
-              transform: 'translateZ(74px)',
+              transform: `translateZ(${HALF_D + 1}px)`,
               background: 'linear-gradient(90deg, #bae6fd, #ffffff, #67e8f9)',
-              opacity: 0.15 + glowIntensity * 0.85,
+              opacity: 0.2 + glowIntensity * 0.8,
             }}
           />
         </div>
 
-        {/* UPPER CRYSTAL LID (lifts upward smoothly during Stage 2 pull) */}
+        {/* UPPER CRYSTAL LID (All 5 outer faces mathematically joined, lifts smoothly on Stage 2 pull) */}
         <div
-          className="preserve-3d absolute inset-x-0 top-0 h-[58px] transition-transform duration-75"
-          style={{ transform: `translateY(${-lidLift}px) rotateX(${pull * 8}deg)` }}
+          className="preserve-3d absolute left-0 top-0 transition-transform duration-75"
+          style={{
+            width: W,
+            height: H_LID,
+            transform: `translateY(${-lidLift}px) rotateX(${pull * 7}deg)`,
+          }}
         >
-          {/* Lid front face */}
+          {/* Lid back face */}
           <div
-            className="absolute inset-0 flex items-center justify-center rounded-t-[18px] rounded-b-[4px]"
+            className="absolute inset-0 rounded-[4px]"
             style={{
-              transform: 'translateZ(74px)',
+              transform: `rotateY(180deg) translateZ(${HALF_D}px)`,
               background: gradient,
-              backdropFilter: 'blur(20px)',
-              border: '1.5px solid rgba(255,255,255,0.85)',
-              boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.95)',
+              filter: 'brightness(0.78)',
+              border: '1px solid rgba(255,255,255,0.5)',
             }}
-          >
-            <span className="text-[10px] font-bold tracking-[0.26em] text-white/90 uppercase">FIGURE · BOX</span>
-          </div>
+          />
+
+          {/* Lid left face */}
+          <div
+            className="absolute top-0 rounded-[4px]"
+            style={{
+              left: SIDE_LEFT,
+              width: D,
+              height: H_LID,
+              transform: `rotateY(-90deg) translateZ(${HALF_W}px)`,
+              background: gradient,
+              filter: 'brightness(0.92)',
+              border: '1px solid rgba(255,255,255,0.68)',
+            }}
+          />
+
+          {/* Lid right face (airtightly joined at x = W) */}
+          <div
+            className="absolute top-0 rounded-[4px]"
+            style={{
+              left: SIDE_LEFT,
+              width: D,
+              height: H_LID,
+              transform: `rotateY(90deg) translateZ(${HALF_W}px)`,
+              background: gradient,
+              filter: 'brightness(0.86)',
+              border: '1px solid rgba(255,255,255,0.68)',
+              boxShadow: 'inset 1px 0 0 rgba(255,255,255,0.75)',
+            }}
+          />
+
           {/* Lid top crystal cap */}
           <div
-            className="absolute left-0 right-0 top-0 flex h-[148px] items-center justify-center rounded-[18px]"
+            className="absolute left-0 flex items-center justify-center rounded-[4px]"
             style={{
-              transform: 'rotateX(90deg) translateZ(74px)',
-              background: 'linear-gradient(135deg, rgba(255,255,255,0.72), rgba(186,230,253,0.45))',
-              border: '1.5px solid rgba(255,255,255,0.9)',
+              top: LID_TOP_Y,
+              width: W,
+              height: D,
+              transform: `rotateX(90deg) translateZ(${H_LID / 2}px)`,
+              background: 'linear-gradient(135deg, rgba(255,255,255,0.82), rgba(186,230,253,0.62), rgba(125,211,252,0.48))',
+              border: '1.5px solid rgba(255,255,255,0.92)',
+              boxShadow: 'inset 0 0 24px rgba(255,255,255,0.55)',
             }}
           >
-            <div className="grid size-11 place-items-center rounded-2xl bg-white/45 ring-1 ring-white/80">
+            <div className="grid size-11 place-items-center rounded-2xl bg-white/55 ring-1 ring-white/90 shadow-sm">
               <span className="font-display text-[20px] font-bold text-[#0369a1]">C</span>
             </div>
           </div>
-          {/* Lid right face */}
+
+          {/* Lid front face */}
           <div
-            className="absolute bottom-0 right-0 top-0 w-[148px] rounded-t-[14px]"
+            className="absolute inset-0 flex items-center justify-center rounded-[4px]"
             style={{
-              transform: 'rotateY(90deg) translateZ(116px)',
+              transform: `translateZ(${HALF_D}px)`,
               background: gradient,
-              filter: 'brightness(0.86)',
-              border: '1px solid rgba(255,255,255,0.6)',
+              border: '1.5px solid rgba(255,255,255,0.88)',
+              boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.95)',
             }}
-          />
+          >
+            <span className="text-[10px] font-bold tracking-[0.26em] text-white/92 uppercase">FIGURE · BOX</span>
+          </div>
         </div>
 
-        {/* HOLOGRAPHIC TEAR-STRIP RIBBON SEAL (peels left-to-right 1:1 with slider) */}
+        {/* HOLOGRAPHIC TEAR-STRIP RIBBON SEAL (wraps front & right seam, peels 1:1 with slider) */}
         {tear < 0.99 && (
-          <div
-            className="pointer-events-none absolute left-[-4px] right-[-4px] top-[52px] h-[11px] overflow-visible"
-            style={{ transform: 'translateZ(78px)' }}
-          >
-            {/* Unpeeled remainder */}
+          <>
+            {/* Front ribbon seal */}
             <div
-              className="absolute bottom-0 right-0 top-0 rounded-r-full"
-              style={{
-                left: `${tear * 100}%`,
-                background: 'linear-gradient(90deg, #ffffff, #bae6fd, #f0abfc, #ffffff)',
-                boxShadow: '0 2px 10px rgba(255,255,255,0.85)',
-              }}
-            />
-            {/* Peeling curled ribbon tab */}
-            {tear > 0.02 && (
+              className="pointer-events-none absolute left-0 right-0 h-[10px] overflow-visible"
+              style={{ top: H_LID - 5, transform: `translateZ(${HALF_D + 1.5}px)` }}
+            >
+              {/* Unpeeled remainder */}
               <div
-                className="absolute top-0 h-[11px] origin-right rounded-l-full"
+                className="absolute bottom-0 right-0 top-0"
                 style={{
-                  left: `${Math.max(-24, tear * 100 - 26)}%`,
-                  width: `${Math.min(54, tear * 60 + 18)}px`,
-                  background: 'linear-gradient(90deg, #e0f2fe, #ffffff)',
-                  transform: `rotate(${-24 - tear * 38}deg) translateY(${tear * 16}px)`,
-                  boxShadow: '0 6px 14px rgba(14,165,233,0.4)',
+                  left: `${tear * 100}%`,
+                  background: 'linear-gradient(90deg, #ffffff, #bae6fd, #f0abfc, #ffffff)',
+                  boxShadow: '0 0 10px rgba(255,255,255,0.9)',
                 }}
               />
-            )}
-          </div>
+              {/* Peeling curled ribbon tab */}
+              {tear > 0.02 && (
+                <div
+                  className="absolute top-0 h-[10px] origin-right rounded-l-full"
+                  style={{
+                    left: `${Math.max(-22, tear * 100 - 25)}%`,
+                    width: `${Math.min(54, tear * 58 + 18)}px`,
+                    background: 'linear-gradient(90deg, #e0f2fe, #ffffff)',
+                    transform: `rotate(${-24 - tear * 38}deg) translateY(${tear * 16}px)`,
+                    boxShadow: '0 6px 14px rgba(14,165,233,0.4)',
+                  }}
+                />
+              )}
+            </div>
+
+            {/* Right-side continuation of ribbon seal (so wrap looks seamless around the corner) */}
+            <div
+              className="pointer-events-none absolute h-[10px]"
+              style={{
+                top: H_LID - 5,
+                left: SIDE_LEFT,
+                width: D,
+                transform: `rotateY(90deg) translateZ(${HALF_W + 1.5}px)`,
+                background: 'linear-gradient(90deg, #ffffff, #bae6fd, #e0f2fe)',
+                opacity: Math.max(0, 1 - tear * 1.15),
+                boxShadow: '0 0 8px rgba(255,255,255,0.75)',
+              }}
+            />
+          </>
         )}
       </div>
     </div>
