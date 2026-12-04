@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 import nodemailer from 'nodemailer'
 import { createDb } from './db.mjs'
 import { seedPosts } from './seed.mjs'
+import { FIGURE_RARITY_BY_ID } from './figuresCatalog.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const DATA_DIR = process.env.DATA_DIR || join(ROOT, 'data')
@@ -950,13 +951,7 @@ async function grantGachaTicket(who, amount = 1) {
 }
 
 function figureRarityById(id) {
-  const idx = (id - 1) % 50
-  if (idx < 3) return 'SP'   // 30 SP flagship legends
-  if (idx < 7) return 'SSR'  // 40 SSR
-  if (idx < 13) return 'S'   // 60 S
-  if (idx < 21) return 'SR'  // 80 SR
-  if (idx < 33) return 'R'   // 120 R
-  return 'N'                 // 170 N
+  return FIGURE_RARITY_BY_ID.get(id) || 'N'
 }
 
 function rollFigureId(packId) {
